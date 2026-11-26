@@ -103,6 +103,8 @@ Rechte Dritter: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) und [third_party/lice
 ## Änderungen in 0.3.8
 
 - **Skalierte 64-Bit-Werte.** UINT64/INT64 mit Faktor oder Offset wurden als Zahl übertragen, der CCU aber als Text (STRING) angemeldet; die CCU konnte den Wert dadurch nicht oder als 0 anzeigen. Jetzt gilt eine Regel für Wert und Datentyp: ohne Skalierung exakter Text wie bisher, mit Skalierung Kommazahl (FLOAT). Bestehende unskalierte 64-Bit-Kanäle bleiben unverändert.
+- **Weitere Abonnenten (z. B. CCU-Historian).** Bisher nahm die Schnittstelle nur die Anmeldung der CCU-Logikschicht (ReGa) an; ein CCU-Historian wurde mit „RPC method failed“ abgewiesen. Jetzt können sich bis zu vier weitere XML-RPC-Clients mit `init(URL, Name)` anmelden. Sie erhalten `newDevices`, den aktuellen Stand und danach jede Änderung. Ein hängender oder abgeschalteter Abonnent bremst die CCU nicht; er wird nach zwei Minuten ohne Zustellung abgemeldet und meldet sich selbst neu an. Die Schnittstelle lauscht weiterhin nur auf `127.0.0.1:18702` (Pfad `/RPC3`); ein Historian auf einem anderen Rechner braucht einen Tunnel (z. B. SSH).
+- Kommazahlen werden ohne Exponentschreibweise übertragen (bisher z. B. `1.234567e+06` ab einer Million, im XML-RPC-Format nicht zulässig).
 - Genauigkeit: Skalierte 64-Bit-Werte werden als Kommazahl doppelter Genauigkeit gerechnet; Rohwerte über 2^53 (≈ 9·10^15) sind dabei auf etwa 15–16 Stellen gerundet. Wer den exakten Zählerstand braucht, lässt Faktor 1 und Offset 0.
 
 ## Änderungen in 0.3.7

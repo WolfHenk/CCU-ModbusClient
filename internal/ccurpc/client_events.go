@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/client_events.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -27,7 +27,7 @@ import (
 
 // PumpClientEvents moves change notifications into a bounded retry queue.
 // Failures to enqueue are retained in the catalog for a later retry.
-func PumpClientEvents(ctx context.Context, catalog *MemoryCatalog, queue *EventQueue, interval time.Duration) error {
+func PumpClientEvents(ctx context.Context, catalog *MemoryCatalog, queue EventSink, interval time.Duration) error {
 	if ctx == nil || catalog == nil || queue == nil || interval <= 0 {
 		return errors.New("invalid event pump")
 	}

@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/ccu_methods.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.3
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -85,6 +85,25 @@ func RegisterCCUReadMethods(h *Handler, catalog DeviceCatalog) error {
 				return Value{}, e
 			}
 			return catalog.ParamsetDescription(address, set)
+		}},
+		// The WebUI settings dialog (ic_deviceparameters.cgi) calls this without
+		// catch; a fault left the dialog empty. The ID deliberately matches no
+		// easymode file, so the WebUI renders the generic parameter list.
+		{"getParamsetId", func(args []Value) (Value, error) {
+			address, set, e := twoStrings(args)
+			if e != nil {
+				return Value{}, rpcInputError("getParamsetId requires address and paramset")
+			}
+			desc, e := catalog.DeviceDescription(address)
+			if e != nil {
+				return Value{}, rpcInputError("unknown address")
+			}
+			for _, p := range desc.Members["PARAMSETS"].Array {
+				if p.Text == set {
+					return String("CCUMBC_" + desc.Members["TYPE"].Text + "_" + set), nil
+				}
+			}
+			return Value{}, rpcInputError("unknown paramset")
 		}},
 		{"getParamset", func(args []Value) (Value, error) {
 			address, set, e := twoStrings(args)

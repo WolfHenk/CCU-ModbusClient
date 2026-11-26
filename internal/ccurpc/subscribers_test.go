@@ -21,6 +21,9 @@ package ccurpc
 
 import (
 	"context"
+	"fmt"
+	"strings"
+	"sync"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -167,9 +170,9 @@ func TestDeadSubscriberDoesNotBlockReGa(t *testing.T) {
 	}
 }
 
-// If ReGa's queue is full the event stays in the catalog; subscribers get it
-// together with ReGa on the next move, never ahead of it.
-func TestReGaQueueFullKeepsEventForBoth(t *testing.T) {
+// If ReGa's queue is full, ReGa's events wait in an ordered backlog and are
+// pushed first on the next flush; the subscriber gets every event at once.
+func TestReGaQueueFullDoesNotStopSubscriber(t *testing.T) {
 	cfg, cat := subTestCatalog(t)
 	primary, _ := NewEventQueue(1)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -179,14 +182,115 @@ func TestReGaQueueFullKeepsEventForBoth(t *testing.T) {
 	if err := subs.Subscribe("http://127.0.0.1:9/RPC2", "H"); err != nil {
 		t.Fatal(err)
 	}
-	subTestValue(t, cfg, cat, 1)
-	subTestValue(t, cfg, cat, 2)
-	moved, err := cat.MoveEvents(subs)
-	if moved != 1 || err == nil {
-		t.Fatalf("moved %d err %v, erwartet 1 und Warteschlange voll", moved, err)
+	for _, v := range []float64{1, 2, 3} {
+		subTestValue(t, cfg, cat, v)
 	}
-	if q := subs.subs["http://127.0.0.1:9/RPC2"].queue.Len(); q != 1 {
-		t.Fatalf("Abonnent hat %d statt 1 Ereignis", q)
+	if _, err := cat.MoveEvents(subs); err != nil {
+		t.Fatalf("Pumpe darf nicht scheitern: %v", err)
+	}
+	sq := subs.subs["http://127.0.0.1:9/RPC2"].queue
+	temps := func(q *EventQueue) []string {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		var out []string
+		for _, ev := range q.items {
+			if ev.Key == "TEMPERATURE" {
+				out = append(out, ev.Value.Text)
+			}
+		}
+		return out
+	}
+	if got := temps(sq); len(got) != 3 || got[0] != "1" || got[2] != "3" {
+		t.Fatalf("Abonnent bekam %v, erwartet [1 2 3]", got)
+	}
+	if subs.Backlog() == 0 {
+		t.Fatal("ReGa-Rueckstau leer, obwohl ReGa-Queue voll")
+	}
+	// ReGa drains one by one; backlog keeps the order
+	var regaSeen []string
+	for i := 0; i < 10 && (subs.Backlog() > 0 || primary.Len() > 0); i++ {
+		primary.mu.Lock()
+		for _, ev := range primary.items {
+			if ev.Key == "TEMPERATURE" {
+				regaSeen = append(regaSeen, ev.Value.Text)
+			}
+		}
+		primary.items = nil
+		primary.mu.Unlock()
+		subs.Flush()
+	}
+	if len(regaSeen) != 3 || regaSeen[0] != "1" || regaSeen[1] != "2" || regaSeen[2] != "3" {
+		t.Fatalf("ReGa bekam %v, erwartet [1 2 3] in Reihenfolge", regaSeen)
+	}
+}
+
+// A full subscriber queue is logged and the current state is resent once the
+// queue has drained, so the archive ends with the correct values.
+func TestSubscriberOverflowResync(t *testing.T) {
+	cfg, cat := subTestCatalog(t)
+	subTestValue(t, cfg, cat, 1)
+	primary, _ := NewEventQueue(1024)
+	if _, err := cat.MoveEvents(primary); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	subs := NewSubscribers(ctx, cat, primary)
+	var logs []string
+	var logMu sync.Mutex
+	subs.Logf = func(f string, a ...any) { logMu.Lock(); logs = append(logs, fmt.Sprintf(f, a...)); logMu.Unlock() }
+	subs.QueueSize, subs.Delay, subs.Retry = 4, 0, 10*time.Millisecond
+	release := make(chan struct{})
+	srv, calls := subReceiver(t)
+	block := NewHandler()
+	_ = block.Register("newDevices", func(args []Value) (Value, error) { <-release; return String(""), nil })
+	_ = block.Register("event", func(args []Value) (Value, error) { calls <- subCall{"event", args}; return String(""), nil })
+	srv.Config.Handler = block
+	if err := subs.Subscribe(srv.URL+"/RPC2", "H"); err != nil {
+		t.Fatal(err)
+	}
+	for v := 2; v <= 20; v++ { // far more than the queue holds while newDevices hangs
+		subTestValue(t, cfg, cat, float64(v))
+		if _, err := cat.MoveEvents(subs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(release)
+	last := ""
+	deadline := time.After(3 * time.Second)
+	for last != "20" {
+		select {
+		case c := <-calls:
+			if c.args[1].Text == "MBC03C801F601:1" {
+				last = c.args[3].Text
+			}
+		case <-deadline:
+			t.Fatalf("aktueller Stand 20 nicht nachgesendet, zuletzt %q", last)
+		}
+	}
+	logMu.Lock()
+	defer logMu.Unlock()
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "queue full") || !strings.Contains(joined, "resending current state") {
+		t.Fatalf("Ueberlauf nicht protokolliert: %q", joined)
+	}
+}
+
+func TestSubscriberCallbackRestrictions(t *testing.T) {
+	for _, bad := range []string{"http://example.org:2098/", "http://8.8.8.8:2098/", "http://169.254.1.1:2098/",
+		"http://224.0.0.1:2098/", "http://[2001:db8::1]:2098/", "http://localhost:2098/"} {
+		if ValidateSubscriber(bad, "H") == nil {
+			t.Fatalf("%s haette abgelehnt werden muessen", bad)
+		}
+	}
+	for _, good := range []string{"http://127.0.0.1:2098/", "http://192.168.7.89:22198/RPC2", "http://10.1.2.3:1/", "http://172.16.0.1:1/", "http://[fd00::1]:2098/", "http://[::1]:2098/"} {
+		if err := ValidateSubscriber(good, "H"); err != nil {
+			t.Fatalf("%s: %v", good, err)
+		}
+	}
+	c := subscriberClient("http://127.0.0.1:1/")
+	if c.HTTP == nil || c.HTTP.CheckRedirect == nil {
+		t.Fatal("Abonnenten-Client folgt Umleitungen")
 	}
 }
 
@@ -199,7 +303,7 @@ func TestSubscriberValidationAndLimit(t *testing.T) {
 	subs.Delay = time.Hour
 	for _, bad := range [][2]string{
 		{"xmlrpc_bin://127.0.0.1:2001", "H"}, {"file:///etc/passwd", "H"}, {"http://", "H"},
-		{"http://user:pw@host:1/", "H"}, {"http://host:1/", ""}, {"http://host:1/", "a b"},
+		{"http://user:pw@127.0.0.1:1/", "H"}, {"http://127.0.0.1:1/", ""}, {"http://127.0.0.1:1/", "a b"},
 	} {
 		if err := subs.Subscribe(bad[0], bad[1]); err == nil {
 			t.Fatalf("%q/%q haette abgelehnt werden muessen", bad[0], bad[1])
@@ -254,5 +358,34 @@ func TestInitDeinitRoutesToSubscribers(t *testing.T) {
 	}
 	if subs.Count() != 1 {
 		t.Fatalf("nach Abmelden %d Abonnenten", subs.Count())
+	}
+}
+
+// getParamsetId answers for every known device/channel paramset (the WebUI
+// settings dialog stayed empty on the former fault) and rejects the rest.
+func TestGetParamsetId(t *testing.T) {
+	_, cat := subTestCatalog(t)
+	h := NewHandler()
+	if err := RegisterCCUReadMethods(h, cat); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	cl := Client{URL: srv.URL}
+	ctx := context.Background()
+	for _, tc := range [][3]string{
+		{"MBC03C801F601", "MASTER", "CCUMBC_Modbus_MASTER"},
+		{"MBC03C801F601:1", "MASTER", "CCUMBC_WEATHER_TRANSMIT_MASTER"},
+		{"MBC03C801F601:1", "VALUES", "CCUMBC_WEATHER_TRANSMIT_VALUES"},
+	} {
+		v, err := cl.Call(ctx, "getParamsetId", String(tc[0]), String(tc[1]))
+		if err != nil || v.Text != tc[2] {
+			t.Fatalf("%s %s: %+v %v, erwartet %s", tc[0], tc[1], v, err, tc[2])
+		}
+	}
+	for _, bad := range [][2]string{{"MBC03C801F601", "VALUES"}, {"MBC03C801F601:99", "MASTER"}, {"MBC03C801F601:1", "LINK"}, {"", "MASTER"}} {
+		if _, err := cl.Call(ctx, "getParamsetId", String(bad[0]), String(bad[1])); err == nil {
+			t.Fatalf("%v haette abgelehnt werden muessen", bad)
+		}
 	}
 }

@@ -37,6 +37,9 @@ func PumpClientEvents(ctx context.Context, catalog *MemoryCatalog, queue EventSi
 		if ctx.Err() != nil {
 			return nil
 		}
+		if f, ok := queue.(interface{ Flush() }); ok {
+			f.Flush() // older retained events first
+		}
 		_, _ = catalog.MoveEvents(queue) // Queue-full is transient, remainder is retained.
 		select {
 		case <-ctx.Done():

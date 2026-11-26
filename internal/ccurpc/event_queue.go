@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/event_queue.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -65,6 +65,12 @@ func (q *EventQueue) Len() int { q.mu.Lock(); defer q.mu.Unlock(); return len(q.
 // Run sends in FIFO order, removes only acknowledged events and retries the
 // failed head after delay. Delivery is at-least-once, not exactly-once.
 func (q *EventQueue) Run(ctx context.Context, sender EventSender, retry time.Duration) error {
+	return q.RunWithIdle(ctx, sender, retry, nil)
+}
+
+// RunWithIdle is Run; idle (if set) is called each time the queue is empty,
+// before waiting. It may enqueue new work.
+func (q *EventQueue) RunWithIdle(ctx context.Context, sender EventSender, retry time.Duration, idle func()) error {
 	if q == nil || ctx == nil || sender == nil {
 		return errors.New("invalid event worker")
 	}
@@ -83,6 +89,12 @@ func (q *EventQueue) Run(ctx context.Context, sender EventSender, retry time.Dur
 		}
 		q.mu.Unlock()
 		if !hasWork {
+			if idle != nil {
+				idle()
+				if q.Len() > 0 {
+					continue
+				}
+			}
 			select {
 			case <-ctx.Done():
 				return nil

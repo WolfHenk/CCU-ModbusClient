@@ -1,8 +1,8 @@
 # CCU-ModbusClient
 
-**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.6
+**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.8
 
-**⬇️ [Installationspaket 0.3.6 direkt herunterladen (26,7 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.6/releases/CCU-ModbusClient-0.3.6-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
+**⬇️ [Installationspaket 0.3.8 direkt herunterladen](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
 
 Eigenständiges Add-on, das Modbus-TCP-Geräte (z. B. SPS, I/O-Module, Zähler) in eine
 HomeMatic-Zentrale einbindet. Die eingestellte Software *CCU-Modbus* sowie deren Geräte, Daten
@@ -10,7 +10,7 @@ und Kennungen werden nicht übernommen.
 
 | | |
 |---|---|
-| Version | 0.3.6 |
+| Version | 0.3.8 |
 | Plattformen | Linux AMD64, ARM64, ARMv7 |
 | Lizenz | [CCU-ModbusClient-Lizenz 1.1](LICENSE) – kostenlos, auch gewerblich |
 | Sprache | Go 1.25.14, statisch gebaut |
@@ -101,6 +101,22 @@ Maßgeblich ist der vollständige Text in [LICENSE](LICENSE).
 Rechte Dritter: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) und [third_party/licenses](third_party/licenses).
 
 ---
+
+## Änderungen in 0.3.8
+
+- **Skalierte 64-Bit-Werte.** UINT64/INT64 mit Faktor oder Offset wurden als Zahl übertragen, der CCU aber als Text (STRING) angemeldet; die CCU konnte den Wert dadurch nicht oder als 0 anzeigen. Jetzt gilt eine Regel für Wert und Datentyp: ohne Skalierung exakter Text wie bisher, mit Skalierung Kommazahl (FLOAT). Bestehende unskalierte 64-Bit-Kanäle bleiben unverändert.
+- **Weitere Abonnenten (z. B. CCU-Historian).** Bisher nahm die Schnittstelle nur die Anmeldung der CCU-Logikschicht (ReGa) an; ein CCU-Historian wurde mit „RPC method failed“ abgewiesen. Jetzt können sich bis zu vier weitere XML-RPC-Clients mit `init(URL, Name)` anmelden. Sie erhalten `newDevices`, den aktuellen Stand und danach jede Änderung. CCU und Abonnenten sind voneinander entkoppelt: Ein hängender oder abgeschalteter Abonnent bremst die CCU nicht (er wird nach zwei Minuten ohne Zustellung abgemeldet und meldet sich selbst neu an), eine volle CCU-Warteschlange hält keinen Abonnenten auf. Der Rückstau für die CCU ist auf 4096 Werte begrenzt; läuft er über, wird das protokolliert und die CCU bekommt danach den aktuellen Stand neu. Läuft der Puffer eines Abonnenten über, wird das protokolliert und danach der aktuelle Stand aller Werte neu gesendet; die Zwischenwerte dieser Zeit fehlen dann im Archiv. Rückrufadressen sind nur als IP-Adresse im eigenen Netz erlaubt (Loopback, 10.x, 172.16–31.x, 192.168.x, IPv6 fc00::/7), ohne Weiterleitungen. Das begrenzt, wohin der Daemon Rückrufe schickt, ist aber keine vollständige Absicherung: Adressen im eigenen Netz bleiben erreichbar. Die Schnittstelle lauscht weiterhin nur auf `127.0.0.1:18702` (Pfad `/RPC3`); ein Historian auf einem anderen Rechner braucht einen Tunnel (z. B. SSH). Historian als Add-on auf derselben CCU: `devices.deviceN.type=XMLRPC`, `address='127.0.0.1'`, `port=18702`, `path='/RPC3'`, `name` und `prefix` frei wählbar.
+- **Einstellungsdialog:** Die WebUI-Seite „Einstellungen“ eines Client-Geräts oder -Kanals blieb leer, weil die Schnittstelle `getParamsetId` nicht kannte. Jetzt beantwortet; da die Kanäle keine einstellbaren Parameter haben, zeigt der Dialog keine Eingabefelder.
+- Kommazahlen werden ohne Exponentschreibweise übertragen (bisher z. B. `1.234567e+06` ab einer Million, im XML-RPC-Format nicht zulässig).
+- Genauigkeit: Skalierte 64-Bit-Werte werden als Kommazahl doppelter Genauigkeit gerechnet; Rohwerte über 2^53 (≈ 9·10^15) sind dabei auf etwa 15–16 Stellen gerundet. Wer den exakten Zählerstand braucht, lässt Faktor 1 und Offset 0.
+
+## Änderungen in 0.3.7
+
+- **Feste CCU-Kanalnummern.** Jedes Register behält seine Kanalnummer (`:n` des CCU-Geräts) dauerhaft. Hinzufügen, Löschen, Deaktivieren oder Umsortieren verschiebt keine anderen Kanäle mehr; ReGa-Programme und Verknüpfungen behalten ihre Bedeutung. Bisher wurden erst alle Binär-, dann alle Zahlenregister durchnummeriert, so dass ein neu hinzugefügtes Binärregister alle Zahlenkanäle verschob.
+- Neue Register bekommen die nächste freie Nummer hinter allen bisher vergebenen; Nummern gelöschter Register werden nicht wiederverwendet. Deaktivierte Register lassen ihre Nummer frei.
+- Bestehende Konfigurationen übernehmen beim Update genau die Nummerierung, die die CCU schon kennt.
+- Nach einem Start wird der erste gültige Wert jedes Datenpunkts immer an die CCU gemeldet, auch wenn er dem Startwert (0 bzw. aus) entspricht. Bisher konnte die CCU dann einen veralteten Wert behalten.
+- Reparatur nach einer Umnummerierung durch 0.3.6: `ccu-modbusclient-config adopt-channels /usr/local/etc/config/addons/ccu-modbusclient/config.json <ältere-config.json>` übernimmt die Kanalnummern aus einer älteren Kopie der Konfiguration.
 
 ## Änderungen in 0.3.6
 
@@ -239,7 +255,7 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 - `make build` erzeugt Daemon und Konfigurationswerkzeug für AMD64, ARM64 und ARMv7
   (`CGO_ENABLED=0`, `-trimpath`).
 - `make package` prüft die Quellen und erstellt beide Archive.
-- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.6`.
+- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.8`.
 
 ---
 
@@ -247,8 +263,8 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 
 | Archiv | Inhalt |
 |---|---|
-| `CCU-ModbusClient-0.3.6-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
-| `CCU-ModbusClient-0.3.6-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
+| `CCU-ModbusClient-0.3.8-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
+| `CCU-ModbusClient-0.3.8-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
 
 Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
@@ -256,16 +272,12 @@ Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
 ## Installation und Direktdownload
 
-**[CCU-ModbusClient 0.3.6 – Installationspaket direkt herunterladen (25,5 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.6/releases/CCU-ModbusClient-0.3.6-INSTALL.tar.gz)**
+**[CCU-ModbusClient 0.3.8 – Installationspaket direkt herunterladen](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)**
 
-Diese Datei heißt **`CCU-ModbusClient-0.3.6-INSTALL.tar.gz`** und ist **26.690.510 Byte** groß.
-Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.6-SOURCE.tar.gz`** (158.349 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
+Diese Datei heißt **`CCU-ModbusClient-0.3.8-INSTALL.tar.gz`**; Größe und Prüfsumme stehen in `releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz.sha256`.
+Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.8-SOURCE.tar.gz`** enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
 
-SHA-256 des richtigen Installationsarchivs:
-
-```text
-b7a698c53379136232e578a9ffe888ba4ef4e1d3613d049efedb198e131c4d9b
-```
+SHA-256 des richtigen Installationsarchivs: siehe `releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz.sha256`.
 
 **Fehler 102 beim Installieren:** Die CCU konnte das übertragene Archiv nicht entpacken. Kontrollieren, ob wirklich das vollständige Installationspaket (und keine HTML-Seite, das kleine Quellcodearchiv oder ein abgebrochener Download) vorliegt. Als weitere Ursache kommt unzureichender freier Speicherplatz auf der CCU infrage. Nicht wiederholt dieselbe fehlerhafte Datei hochladen.
 

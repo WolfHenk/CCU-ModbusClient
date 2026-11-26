@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/config_catalog.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -49,37 +49,25 @@ func CatalogFromConfig(cfg *config.Config) (*MemoryCatalog, error) {
 			{ID: "MODBUS_ERROR", Type: "INTEGER", Value: Integer(0), Read: true, Event: true, Flags: 9, Default: intValue(0), Minimum: intValue(0), Maximum: intValue(0xFF0B)},
 			{ID: "MODBUS_EXCEPTION", Type: "BOOL", Value: Boolean(false), Read: true, Event: true, Flags: 9, Default: boolValue(false), Minimum: boolValue(false), Maximum: boolValue(true)},
 			InstallTestPoint(), {ID: "STICKY_UNREACH", Type: "BOOL", Value: Boolean(false), Read: true, Write: true, Event: true, Flags: 25, Default: boolValue(false), Minimum: boolValue(false), Maximum: boolValue(true)}}}}
-		binaryRegs := make([]config.Register, 0)
-		numericRegs := make([]config.Register, 0)
-		for _, r := range d.Registers {
-			if !r.Enabled {
+		// stable channel numbers: see channelPlan and config/channels.go
+		for _, pc := range channelPlan(d) {
+			r := pc.Reg
+			if pc.Binary {
+				var typ string
+				var writable bool
+				if r.Type == "coil" && r.CoilDirection != "input" {
+					typ = "SWITCH"
+					writable = true
+				} else {
+					typ = "DIGITAL_INPUT"
+				}
+				control := "SWITCH_TRANSMITTER.STATE"
+				if writable {
+					control = "SWITCH.STATE"
+				}
+				channels = append(channels, Channel{Address: fmt.Sprintf("%s:%d", address, pc.Index), Type: typ, Points: []Point{{ID: "STATE", Type: "BOOL", Value: Boolean(false), Read: true, Write: writable, Event: true, Flags: 1, Control: control, Default: boolValue(false), Minimum: boolValue(false), Maximum: boolValue(true)}, InstallTestPoint()}})
 				continue
 			}
-			if strings.EqualFold(r.DataType, "bool") && (r.Type == "coil" || r.Type == "discrete") {
-				binaryRegs = append(binaryRegs, r)
-				continue
-			}
-			if r.Type == "holding" || r.Type == "input" {
-				numericRegs = append(numericRegs, r)
-			}
-		}
-		for _, r := range binaryRegs {
-			var typ string
-			var writable bool
-			if r.Type == "coil" && r.CoilDirection != "input" {
-				typ = "SWITCH"
-				writable = true
-			} else {
-				typ = "DIGITAL_INPUT"
-			}
-			control := "SWITCH_TRANSMITTER.STATE"
-			if writable {
-				control = "SWITCH.STATE"
-			}
-			idx := len(channels)
-			channels = append(channels, Channel{Address: fmt.Sprintf("%s:%d", address, idx), Type: typ, Points: []Point{{ID: "STATE", Type: "BOOL", Value: Boolean(false), Read: true, Write: writable, Event: true, Flags: 1, Control: control, Default: boolValue(false), Minimum: boolValue(false), Maximum: boolValue(true)}, InstallTestPoint()}})
-		}
-		for _, r := range numericRegs {
 			nc := numericChannelFor(r)
 			point := Point{ID: nc.Key, Type: nc.DataType, Unit: r.Unit, Value: String(""), Read: true, Write: nc.Writable, Event: true, Flags: 1}
 			switch nc.DataType {
@@ -99,6 +87,13 @@ func CatalogFromConfig(cfg *config.Config) (*MemoryCatalog, error) {
 				point.Default = doubleValue(0)
 				point.Minimum = doubleValue(-1000000000)
 				point.Maximum = doubleValue(1000000000)
+				if r.Is64Bit() {
+					// scaled 64-bit: the default +-1e9 would cut off large counters
+					if low, high, valid := scaled64Range(r); valid {
+						point.Minimum = doubleValue(low)
+						point.Maximum = doubleValue(high)
+					}
+				}
 				if nc.Writable {
 					if low, high, valid := outputDisplayRange(r); valid {
 						point.Minimum = doubleValue(low)
@@ -106,7 +101,7 @@ func CatalogFromConfig(cfg *config.Config) (*MemoryCatalog, error) {
 					}
 				}
 			}
-			ch := Channel{Address: fmt.Sprintf("%s:%d", address, len(channels)), Type: nc.Type, Points: []Point{point}}
+			ch := Channel{Address: fmt.Sprintf("%s:%d", address, pc.Index), Type: nc.Type, Points: []Point{point}}
 			channels = append(channels, ch)
 		}
 		if err := result.AddDevice(Device{Address: address, Type: "Modbus", Channels: channels}); err != nil {
@@ -129,9 +124,13 @@ type numericChannel struct {
 // with the configured unit. BIN-RPC/XML-RPC writes, events and the catalog all
 // use this single mapping.
 func numericChannelFor(r config.Register) numericChannel {
-	switch strings.ToLower(r.DataType) {
-	case "uint64", "int64":
-		return numericChannel{"DIGITAL_ANALOG_INPUT", "VALUE", "STRING", false}
+	// 64-bit integers stay read-only DIGITAL_ANALOG_INPUT.VALUE; the data
+	// type follows config.Register.Exact64, the same rule as the decoder.
+	if r.Is64Bit() {
+		if r.Exact64() {
+			return numericChannel{"DIGITAL_ANALOG_INPUT", "VALUE", "STRING", false}
+		}
+		return numericChannel{"DIGITAL_ANALOG_INPUT", "VALUE", "FLOAT", false}
 	}
 	if r.Type == "holding" && r.NumericDirection == "output" {
 		return numericChannel{"ANALOG_OUTPUT_TRANSCEIVER", "LEVEL", "FLOAT", true}
@@ -167,6 +166,31 @@ func doubleValue(n float64) *Value {
 }
 
 func stringValue(v string) *Value { x := String(v); return &x }
+
+// scaled64Range gives the engineering-unit limits of a scaled 64-bit register.
+func scaled64Range(r config.Register) (float64, float64, bool) {
+	var lo, hi float64
+	switch strings.ToLower(r.DataType) {
+	case "uint64":
+		lo, hi = 0, math.MaxUint64
+	case "int64":
+		lo, hi = math.MinInt64, math.MaxInt64
+	default:
+		return 0, 0, false
+	}
+	f := r.Factor
+	if f == 0 {
+		f = 1
+	}
+	lo, hi = lo*f+r.Offset, hi*f+r.Offset
+	if math.IsNaN(lo) || math.IsNaN(hi) || math.IsInf(lo, 0) || math.IsInf(hi, 0) {
+		return 0, 0, false
+	}
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	return lo, hi, true
+}
 
 // outputDisplayRange derives the CCU engineering-unit limits independently
 // from the integer representation and scaling of the configured register.

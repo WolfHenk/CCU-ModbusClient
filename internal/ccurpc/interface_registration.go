@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/interface_registration.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -33,6 +33,8 @@ type InterfaceRegistration struct {
 	mu        sync.RWMutex
 	receivers map[string]string
 	OnInit    func(receiver, interfaceID string) error
+	// OnDeinit is called for init(receiver) without interface ID.
+	OnDeinit func(receiver string)
 }
 
 func NewInterfaceRegistration() *InterfaceRegistration {
@@ -60,6 +62,9 @@ func (r *InterfaceRegistration) Register(h *Handler) error {
 			r.mu.Lock()
 			delete(r.receivers, receiver)
 			r.mu.Unlock()
+			if r.OnDeinit != nil {
+				r.OnDeinit(receiver)
+			}
 		} else {
 			if err := r.Bootstrap(receiver, strings.TrimSpace(args[1].Text)); err != nil {
 				return Value{}, err

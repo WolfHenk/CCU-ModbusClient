@@ -3,7 +3,7 @@
 // Datei:        internal/config/config.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -46,6 +46,9 @@ type Device struct {
 	TimeoutMS  int        `json:"timeout_ms"`
 	Retries    int        `json:"retries"`
 	Registers  []Register `json:"registers"`
+	// NextChannel is the next CCU channel number to hand out; numbers
+	// below it are taken or retired (see channels.go).
+	NextChannel int `json:"ccu_next_channel,omitempty"`
 }
 
 type Register struct {
@@ -67,6 +70,23 @@ type Register struct {
 	Measurement      string  `json:"measurement,omitempty"`
 	TrueMeansOpen    bool    `json:"true_means_open,omitempty"`
 	InvertInput      bool    `json:"invert_input,omitempty"`
+	// Channel is the stable CCU channel number (":n"), see channels.go.
+	Channel int `json:"ccu_channel,omitempty"`
+}
+
+// Is64Bit reports whether the register holds a 64-bit integer.
+func (r Register) Is64Bit() bool {
+	dt := strings.ToLower(r.DataType)
+	return dt == "uint64" || dt == "int64"
+}
+
+// Exact64 is the single rule for 64-bit integers: without scaling (factor 0
+// or 1, offset 0) the value is passed to the CCU as an exact decimal STRING;
+// with scaling it is a FLOAT (float64, exact up to |raw| <= 2^53). The
+// decoder and the CCU catalog both use this rule so value and advertised
+// type cannot diverge.
+func (r Register) Exact64() bool {
+	return r.Is64Bit() && (r.Factor == 0 || r.Factor == 1) && r.Offset == 0
 }
 
 func Load(path string) (*Config, error) {
@@ -79,6 +99,7 @@ func Load(path string) (*Config, error) {
 		return nil, err
 	}
 	ApplyDefaults(&c)
+	EnsureAllChannels(&c) // files without numbers: legacy numbering
 	return &c, nil
 }
 
@@ -103,6 +124,12 @@ func WriteAtomic(path string, c *Config) error {
 	ApplyDefaults(c)
 	if errs := Validate(c); len(errs) > 0 {
 		return errs[0]
+	}
+	EnsureAllChannels(c)
+	for _, d := range c.Devices {
+		if err := ValidateChannels(d); err != nil {
+			return fmt.Errorf("%s: %w", d.Name, err)
+		}
 	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {

@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/snapshot.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -64,8 +64,10 @@ func (c *MemoryCatalog) ApplySnapshot(cfg *config.Config, states []model.DeviceS
 			}
 			for j := range ch.Points {
 				if ch.Points[j].ID == key {
-					if ch.Points[j].Read && ch.Points[j].Event && !reflect.DeepEqual(ch.Points[j].Value, v) {
+					id := chAddr + "." + key
+					if ch.Points[j].Read && ch.Points[j].Event && (!c.published[id] || !reflect.DeepEqual(ch.Points[j].Value, v)) {
 						c.pending = append(c.pending, PointEvent{Address: chAddr, Key: key, Value: v})
+						c.published[id] = true
 					}
 					ch.Points[j].Value = v
 					break
@@ -88,21 +90,15 @@ func (c *MemoryCatalog) ApplySnapshot(cfg *config.Config, states []model.DeviceS
 		for _, rs := range ds.Registers {
 			byReg[rs.ID] = rs
 		}
-		binaries := make([]config.Register, 0)
-		numerics := make([]config.Register, 0)
-		for _, r := range d.Registers {
-			if !r.Enabled {
+		for _, pc := range channelPlan(d) {
+			r, index := pc.Reg, pc.Index
+			rs, ok := byReg[r.ID]
+			if !pc.Binary {
+				if ok && rs.Value.Quality == model.QualityGood {
+					applyNumeric(update, r, index, rs)
+				}
 				continue
 			}
-			if strings.EqualFold(r.DataType, "bool") && (r.Type == "coil" || r.Type == "discrete") {
-				binaries = append(binaries, r)
-			} else if r.Type == "holding" || r.Type == "input" {
-				numerics = append(numerics, r)
-			}
-		}
-		index := 1
-		for _, r := range binaries {
-			rs, ok := byReg[r.ID]
 			if ok && rs.Value.Quality == model.QualityGood {
 				if v, ok := rs.Value.Value.(bool); ok {
 					if r.Type == "discrete" || r.CoilDirection == "input" {
@@ -113,29 +109,28 @@ func (c *MemoryCatalog) ApplySnapshot(cfg *config.Config, states []model.DeviceS
 					update(index, "STATE", Boolean(v))
 				}
 			}
-			index++
-		}
-		for _, r := range numerics {
-			rs, ok := byReg[r.ID]
-			if ok && rs.Value.Quality == model.QualityGood {
-				nc := numericChannelFor(r)
-				switch v := rs.Value.Value.(type) {
-				case float64:
-					if !math.IsNaN(v) && !math.IsInf(v, 0) {
-						if nc.DataType == "INTEGER" {
-							update(index, nc.Key, Integer(int(math.Round(v))))
-						} else {
-							update(index, nc.Key, Value{Kind: "double", Text: strconv.FormatFloat(v, 'g', -1, 64)})
-						}
-					}
-				case string:
-					if r.DataType == "uint64" || r.DataType == "int64" {
-						update(index, nc.Key, String(v))
-					}
-				}
-			}
-			index++
 		}
 	}
 	return nil
+}
+
+// applyNumeric publishes one good numeric register value.
+func applyNumeric(update func(int, string, Value), r config.Register, index int, rs model.RegisterState) {
+	nc := numericChannelFor(r)
+	switch v := rs.Value.Value.(type) {
+	case float64:
+		if !math.IsNaN(v) && !math.IsInf(v, 0) {
+			if nc.DataType == "INTEGER" {
+				update(index, nc.Key, Integer(int(math.Round(v))))
+			} else {
+				// 'f': XML-RPC <double> allows no exponent; 'g' wrote
+				// 1234567 as "1.234567e+06".
+				update(index, nc.Key, Value{Kind: "double", Text: strconv.FormatFloat(v, 'f', -1, 64)})
+			}
+		}
+	case string:
+		if r.Exact64() {
+			update(index, nc.Key, String(v))
+		}
+	}
 }

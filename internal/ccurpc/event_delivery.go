@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/event_delivery.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -26,7 +26,7 @@ import (
 
 // MoveEvents transfers as many pending events as fit into the bounded queue.
 // The remainder stays in the catalog. It performs no network operations.
-func (c *MemoryCatalog) MoveEvents(q *EventQueue) (int, error) {
+func (c *MemoryCatalog) MoveEvents(q EventSink) (int, error) {
 	if c == nil || q == nil {
 		return 0, errors.New("missing event catalog or queue")
 	}

@@ -3,7 +3,7 @@
 // Datei:        cmd/ccu-modbusclientd/xmlrpc.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -21,7 +21,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"github.com/WolfHenk/CCU-ModbusClient/internal/ccurpc"
 	"github.com/WolfHenk/CCU-ModbusClient/internal/engine"
 	"log"
@@ -65,8 +64,10 @@ func serveXMLRPC(ctx context.Context, path, addr string) error {
 	if err != nil {
 		return err
 	}
+	// Further XML-RPC clients (CCU-Historian): copies of the ReGa events.
+	subscribers := ccurpc.NewSubscribers(ctx, catalog, queue)
 	go func() {
-		if err := ccurpc.PumpClientEvents(ctx, catalog, queue, 200*time.Millisecond); err != nil {
+		if err := ccurpc.PumpClientEvents(ctx, catalog, subscribers, 200*time.Millisecond); err != nil {
 			log.Printf("event pump: %v", err)
 		}
 	}()
@@ -82,7 +83,13 @@ func serveXMLRPC(ctx context.Context, path, addr string) error {
 	registration := ccurpc.NewInterfaceRegistration()
 	registration.OnInit = func(receiver, id string) error {
 		if _, err := strconv.ParseUint(id, 10, 32); err != nil {
-			return fmt.Errorf("non-numeric ReGa interface ID: %w", err)
+			// not ReGa (numeric interface ID): independent subscriber;
+			// never touches the ReGa announcement or delivery below
+			if err := subscribers.Subscribe(receiver, id); err != nil {
+				return err
+			}
+			log.Printf("subscriber registered: %s (%s)", receiver, id)
+			return nil
 		}
 		if err := ccurpc.AnnounceDevices(ctx, ccurpc.Client{URL: "http://127.0.0.1:1999/"}, id, catalog); err != nil {
 			return err
@@ -100,6 +107,9 @@ func serveXMLRPC(ctx context.Context, path, addr string) error {
 			}
 		}()
 		return nil
+	}
+	registration.OnDeinit = func(receiver string) {
+		subscribers.Unsubscribe(receiver)
 	}
 	if err := registration.Register(handler); err != nil {
 		return err

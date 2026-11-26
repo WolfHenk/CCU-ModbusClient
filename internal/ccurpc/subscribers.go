@@ -44,7 +44,8 @@ type EventSink interface {
 //   - ReGa's path (numeric interface ID, its own queue and delivery) is
 //     unchanged. If ReGa's queue is full, the event waits in an ordered ReGa
 //     backlog here (formerly in the catalog) and is pushed first on the
-//     next pump tick; subscribers get it immediately.
+//     next pump tick; subscribers get it immediately. The backlog is
+//     bounded (BacklogMax); on overflow ReGa gets the current state again.
 //   - Each subscriber has its own bounded queue. On overflow the subscriber
 //     is marked, the loss is logged, and as soon as its queue has drained it
 //     gets the current state again (resync).
@@ -57,6 +58,12 @@ type Subscribers struct {
 	mu        sync.Mutex
 	subs      map[string]*subscriber
 	backlog   []PointEvent // ReGa events not yet accepted by its queue
+	// BacklogMax bounds the ReGa backlog. Beyond it ReGa's share is dropped,
+	// logged, and the current state is resent to ReGa once the backlog has
+	// drained (regaOverflow).
+	BacklogMax   int
+	regaOverflow bool
+	regaDropped  int
 	Max       int
 	QueueSize int
 	Retry     time.Duration
@@ -76,7 +83,7 @@ type subscriber struct {
 
 func NewSubscribers(ctx context.Context, catalog *MemoryCatalog, primary *EventQueue) *Subscribers {
 	return &Subscribers{ctx: ctx, catalog: catalog, primary: primary, subs: make(map[string]*subscriber),
-		Max: 4, QueueSize: 1024, Retry: 2 * time.Second, DropAfter: 2 * time.Minute, Delay: 200 * time.Millisecond,
+		Max: 4, QueueSize: 1024, BacklogMax: 4096, Retry: 2 * time.Second, DropAfter: 2 * time.Minute, Delay: 200 * time.Millisecond,
 		NewClient: subscriberClient, Logf: log.Printf}
 }
 
@@ -94,7 +101,15 @@ func (s *Subscribers) Enqueue(ev PointEvent) error {
 	defer s.mu.Unlock()
 	s.flushLocked()
 	if len(s.backlog) > 0 || s.primary.Enqueue(ev) != nil {
-		s.backlog = append(s.backlog, ev)
+		if len(s.backlog) < s.BacklogMax {
+			s.backlog = append(s.backlog, ev)
+		} else {
+			if !s.regaOverflow {
+				s.logf("ReGa backlog full (%d events): values are dropped until the current state is resent", s.BacklogMax)
+			}
+			s.regaOverflow = true
+			s.regaDropped++
+		}
 	}
 	for _, sub := range s.subs {
 		s.offerLocked(sub, ev)
@@ -102,11 +117,28 @@ func (s *Subscribers) Enqueue(ev PointEvent) error {
 	return nil
 }
 
-// Flush pushes the ReGa backlog in order; the pump calls it every tick.
+// Flush pushes the ReGa backlog in order; the pump calls it every tick,
+// outside the catalog lock. After a ReGa overflow it resends the current
+// state to ReGa once the backlog has drained.
 func (s *Subscribers) Flush() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.flushLocked()
+	resync := s.regaOverflow && len(s.backlog) == 0
+	s.mu.Unlock()
+	if !resync {
+		return
+	}
+	s.catalog.withPublishedValues(func(current []PointEvent) { // lock order catalog -> subscribers
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if !s.regaOverflow || len(s.backlog) > 0 {
+			return
+		}
+		s.logf("ReGa: %d values were dropped, resending current state (%d values)", s.regaDropped, len(current))
+		s.regaOverflow, s.regaDropped = false, 0
+		s.backlog = append(s.backlog, current...)
+		s.flushLocked()
+	})
 }
 
 // Backlog returns the number of events still waiting for ReGa's queue.

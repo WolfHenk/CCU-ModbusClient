@@ -389,3 +389,44 @@ func TestGetParamsetId(t *testing.T) {
 		}
 	}
 }
+
+// ReGa's backlog is bounded; on overflow the loss is logged and ReGa gets
+// the current state once the backlog has drained.
+func TestReGaBacklogBoundedAndResync(t *testing.T) {
+	cfg, cat := subTestCatalog(t)
+	primary, _ := NewEventQueue(1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	subs := NewSubscribers(ctx, cat, primary)
+	var logs []string
+	subs.Logf = func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }
+	subs.BacklogMax = 3
+	for v := 1; v <= 10; v++ {
+		subTestValue(t, cfg, cat, float64(v))
+		if _, err := cat.MoveEvents(subs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b := subs.Backlog(); b > 3 {
+		t.Fatalf("Rueckstau %d > 3", b)
+	}
+	last := ""
+	for i := 0; i < 50; i++ {
+		primary.mu.Lock()
+		for _, ev := range primary.items {
+			if ev.Key == "TEMPERATURE" {
+				last = ev.Value.Text
+			}
+		}
+		primary.items = nil
+		primary.mu.Unlock()
+		subs.Flush()
+	}
+	if last != "10" {
+		t.Fatalf("ReGa endet mit %q statt aktuellem Stand 10", last)
+	}
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "ReGa backlog full") || !strings.Contains(joined, "ReGa: ") {
+		t.Fatalf("Ueberlauf nicht protokolliert: %q", joined)
+	}
+}

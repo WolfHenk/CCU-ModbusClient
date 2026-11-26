@@ -3,7 +3,7 @@
 // Datei:        internal/engine/decode.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -114,14 +114,14 @@ func decode(r config.Register, data []byte) (any, any, error) {
 	case "uint64":
 		raw := binary.BigEndian.Uint64(buf)
 		rawText := strconv.FormatUint(raw, 10)
-		if factor == 1 && r.Offset == 0 {
+		if r.Exact64() {
 			return rawText, rawText, nil
 		}
 		return rawText, apply(float64(raw)), nil
 	case "int64":
 		raw := int64(binary.BigEndian.Uint64(buf))
 		rawText := strconv.FormatInt(raw, 10)
-		if factor == 1 && r.Offset == 0 {
+		if r.Exact64() {
 			return rawText, rawText, nil
 		}
 		return rawText, apply(float64(raw)), nil

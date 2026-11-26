@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/snapshot.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.8
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -127,7 +127,7 @@ func applyNumeric(update func(int, string, Value), r config.Register, index int,
 			}
 		}
 	case string:
-		if r.DataType == "uint64" || r.DataType == "int64" {
+		if r.Exact64() {
 			update(index, nc.Key, String(v))
 		}
 	}

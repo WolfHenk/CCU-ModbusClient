@@ -1,6 +1,6 @@
 # CCU-ModbusClient
 
-**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.7
+**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.8
 
 Eigenständiges Add-on, das Modbus-TCP-Geräte (z. B. SPS, I/O-Module, Zähler) in eine
 HomeMatic-Zentrale einbindet. Die eingestellte Software *CCU-Modbus* sowie deren Geräte, Daten
@@ -8,7 +8,7 @@ und Kennungen werden nicht übernommen.
 
 | | |
 |---|---|
-| Version | 0.3.7 |
+| Version | 0.3.8 |
 | Plattformen | Linux AMD64, ARM64, ARMv7 |
 | Lizenz | [CCU-ModbusClient-Lizenz 1.1](LICENSE) – kostenlos, auch gewerblich |
 | Sprache | Go 1.25.14, statisch gebaut |
@@ -99,6 +99,11 @@ Maßgeblich ist der vollständige Text in [LICENSE](LICENSE).
 Rechte Dritter: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) und [third_party/licenses](third_party/licenses).
 
 ---
+
+## Änderungen in 0.3.8
+
+- **Skalierte 64-Bit-Werte.** UINT64/INT64 mit Faktor oder Offset wurden als Zahl übertragen, der CCU aber als Text (STRING) angemeldet; die CCU konnte den Wert dadurch nicht oder als 0 anzeigen. Jetzt gilt eine Regel für Wert und Datentyp: ohne Skalierung exakter Text wie bisher, mit Skalierung Kommazahl (FLOAT). Bestehende unskalierte 64-Bit-Kanäle bleiben unverändert.
+- Genauigkeit: Skalierte 64-Bit-Werte werden als Kommazahl doppelter Genauigkeit gerechnet; Rohwerte über 2^53 (≈ 9·10^15) sind dabei auf etwa 15–16 Stellen gerundet. Wer den exakten Zählerstand braucht, lässt Faktor 1 und Offset 0.
 
 ## Änderungen in 0.3.7
 
@@ -245,7 +250,7 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 - `make build` erzeugt Daemon und Konfigurationswerkzeug für AMD64, ARM64 und ARMv7
   (`CGO_ENABLED=0`, `-trimpath`).
 - `make package` prüft die Quellen und erstellt beide Archive.
-- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.7`.
+- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.8`.
 
 ---
 
@@ -253,8 +258,8 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 
 | Archiv | Inhalt |
 |---|---|
-| `CCU-ModbusClient-0.3.7-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
-| `CCU-ModbusClient-0.3.7-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
+| `CCU-ModbusClient-0.3.8-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
+| `CCU-ModbusClient-0.3.8-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
 
 Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 

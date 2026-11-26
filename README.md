@@ -2,7 +2,7 @@
 
 **Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.8
 
-**⬇️ [Installationspaket 0.3.8 direkt herunterladen](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
+**⬇️ [Installationspaket 0.3.8 direkt herunterladen (26,8 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
 
 Eigenständiges Add-on, das Modbus-TCP-Geräte (z. B. SPS, I/O-Module, Zähler) in eine
 HomeMatic-Zentrale einbindet. Die eingestellte Software *CCU-Modbus* sowie deren Geräte, Daten
@@ -272,12 +272,16 @@ Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
 ## Installation und Direktdownload
 
-**[CCU-ModbusClient 0.3.8 – Installationspaket direkt herunterladen](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)**
+**[CCU-ModbusClient 0.3.8 – Installationspaket direkt herunterladen (25,6 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)**
 
-Diese Datei heißt **`CCU-ModbusClient-0.3.8-INSTALL.tar.gz`**; Größe und Prüfsumme stehen in `releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz.sha256`.
-Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.8-SOURCE.tar.gz`** enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
+Diese Datei heißt **`CCU-ModbusClient-0.3.8-INSTALL.tar.gz`** und ist **26.831.657 Byte** groß.
+Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.8-SOURCE.tar.gz`** (175.617 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
 
-SHA-256 des richtigen Installationsarchivs: siehe `releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz.sha256`.
+SHA-256 des richtigen Installationsarchivs:
+
+```text
+d5a4230661eb98c2d5b0390850a5563e673ce7f065a3c72ff9cdba1e61c6ad5a
+```
 
 **Fehler 102 beim Installieren:** Die CCU konnte das übertragene Archiv nicht entpacken. Kontrollieren, ob wirklich das vollständige Installationspaket (und keine HTML-Seite, das kleine Quellcodearchiv oder ein abgebrochener Download) vorliegt. Als weitere Ursache kommt unzureichender freier Speicherplatz auf der CCU infrage. Nicht wiederholt dieselbe fehlerhafte Datei hochladen.
 

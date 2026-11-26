@@ -123,7 +123,9 @@ func applyNumeric(update func(int, string, Value), r config.Register, index int,
 			if nc.DataType == "INTEGER" {
 				update(index, nc.Key, Integer(int(math.Round(v))))
 			} else {
-				update(index, nc.Key, Value{Kind: "double", Text: strconv.FormatFloat(v, 'g', -1, 64)})
+				// 'f': XML-RPC <double> allows no exponent; 'g' wrote
+				// 1234567 as "1.234567e+06".
+				update(index, nc.Key, Value{Kind: "double", Text: strconv.FormatFloat(v, 'f', -1, 64)})
 			}
 		}
 	case string:

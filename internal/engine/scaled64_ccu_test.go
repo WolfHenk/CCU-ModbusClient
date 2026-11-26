@@ -21,6 +21,7 @@ package engine
 
 import (
 	"encoding/binary"
+	"math"
 	"testing"
 
 	"github.com/WolfHenk/CCU-ModbusClient/internal/ccurpc"
@@ -50,6 +51,12 @@ func TestScaled64ValueMatchesAdvertisedType(t *testing.T) {
 		{"uint64 nur offset", "uint64", 100, 1, -10, "FLOAT", "double", "90"},
 		{"int64 negativ unskaliert", "int64", neg(-42), 1, 0, "STRING", "string", "-42"},
 		{"int64 negativ x0.1", "int64", neg(-42), 0.1, 0, "FLOAT", "double", "-4.2"},
+		{"negativer faktor", "uint64", 100, -0.1, 0, "FLOAT", "double", "-10"},
+		{"int64 min exakt", "int64", neg(math.MinInt64), 1, 0, "STRING", "string", "-9223372036854775808"},
+		{"int64 min mit offset (float64-gerundet)", "int64", neg(math.MinInt64), 1, 1, "FLOAT", "double", "-9223372036854776000"},
+		{"uint64 max x0.001 ohne exponent (float64-gerundet)", "uint64", math.MaxUint64, 0.001, 0, "FLOAT", "double", "18446744073709550"},
+		{"ueber 1e6 ohne exponent", "uint64", 123456700, 0.01, 0, "FLOAT", "double", "1234567"},
+		{"klein ohne exponent", "uint64", 42, 0.000001, 0, "FLOAT", "double", "0.000042"},
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,5 +90,35 @@ func TestScaled64ValueMatchesAdvertisedType(t *testing.T) {
 				t.Fatalf("Fall %d: Wert %s/%q, erwartet %s/%q", i, v.Kind, v.Text, tc.wantKind, tc.wantText)
 			}
 		})
+	}
+}
+
+// Scaled 64-bit channels advertise their full engineering range instead of
+// the generic +-1e9, so large counters are not outside MIN/MAX.
+func TestScaled64AdvertisedRange(t *testing.T) {
+	cases := []struct {
+		dt             string
+		factor, offset float64
+		min, max       string
+	}{
+		{"uint64", 0.01, 0, "0", "184467440737095520"},
+		{"uint64", -0.01, 0, "-184467440737095520", "0"},
+		{"int64", 1, 5, "-9223372036854776000", "9223372036854776000"},
+	}
+	for _, tc := range cases {
+		r := config.Register{ID: "r", Name: "R", Enabled: true, Type: "input", DataType: tc.dt, Factor: tc.factor, Offset: tc.offset, Channel: 1, PollSeconds: 10}
+		cfg := &config.Config{Devices: []config.Device{{ID: "d", Enabled: true, CCUAddress: "MBC03C801F601", NextChannel: 2, Registers: []config.Register{r}}}}
+		c, err := ccurpc.CatalogFromConfig(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		desc, err := c.ParamsetDescription("MBC03C801F601:1", "VALUES")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := desc.Members["VALUE"].Members
+		if m["MIN"].Text != tc.min || m["MAX"].Text != tc.max {
+			t.Fatalf("%s x%v+%v: MIN/MAX %s/%s, erwartet %s/%s", tc.dt, tc.factor, tc.offset, m["MIN"].Text, m["MAX"].Text, tc.min, tc.max)
+		}
 	}
 }

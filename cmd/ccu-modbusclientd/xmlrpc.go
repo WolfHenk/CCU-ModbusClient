@@ -44,7 +44,7 @@ func serveXMLRPC(ctx context.Context, path, addr string) error {
 	eng.Start(ctx, cfg)
 	defer eng.Stop()
 	go func() {
-		if err := ccurpc.PollClientSnapshots(ctx, catalog, cfg, eng, 500*time.Millisecond); err != nil {
+		if err := ccurpc.PollClientSnapshots(ctx, catalog, cfg, eng, snapshotInterval(cfg)); err != nil {
 			log.Printf("client snapshot: %v", err)
 		}
 	}()
@@ -67,7 +67,7 @@ func serveXMLRPC(ctx context.Context, path, addr string) error {
 	// Further XML-RPC clients (CCU-Historian): copies of the ReGa events.
 	subscribers := ccurpc.NewSubscribers(ctx, catalog, queue)
 	go func() {
-		if err := ccurpc.PumpClientEvents(ctx, catalog, subscribers, 200*time.Millisecond); err != nil {
+		if err := ccurpc.PumpClientEvents(ctx, catalog, subscribers, pumpInterval(cfg)); err != nil {
 			log.Printf("event pump: %v", err)
 		}
 	}()

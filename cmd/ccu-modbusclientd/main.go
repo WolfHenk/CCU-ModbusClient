@@ -81,7 +81,7 @@ func runWithEvents(ctx context.Context, path, ccuURL, eventURL string, check boo
 	pollingCtx, stopPolling := context.WithCancel(ctx)
 	defer stopPolling()
 	pollErrors := make(chan error, 1)
-	go func() { pollErrors <- ccurpc.PollClientSnapshots(pollingCtx, catalog, cfg, eng, 500*time.Millisecond) }()
+	go func() { pollErrors <- ccurpc.PollClientSnapshots(pollingCtx, catalog, cfg, eng, snapshotInterval(cfg)) }()
 	if eventURL != "" {
 		queue, err := ccurpc.NewEventQueue(1024)
 		if err != nil {
@@ -93,7 +93,7 @@ func runWithEvents(ctx context.Context, path, ccuURL, eventURL string, check boo
 			return err
 		}
 		go func() {
-			if err := ccurpc.PumpClientEvents(pollingCtx, catalog, queue, 200*time.Millisecond); err != nil {
+			if err := ccurpc.PumpClientEvents(pollingCtx, catalog, queue, pumpInterval(cfg)); err != nil {
 				log.Printf("event pump: %v", err)
 			}
 		}()

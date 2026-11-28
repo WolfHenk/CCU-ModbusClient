@@ -66,10 +66,14 @@ type Register struct {
 	WordSwap         bool    `json:"word_swap"`
 	DWordSwap        bool    `json:"dword_swap,omitempty"`
 	PollSeconds      int     `json:"poll_seconds"`
-	Unit             string  `json:"unit"`
-	Measurement      string  `json:"measurement,omitempty"`
-	TrueMeansOpen    bool    `json:"true_means_open,omitempty"`
-	InvertInput      bool    `json:"invert_input,omitempty"`
+	// PollMS is an optional sub-second interval (100..999 ms or any non-whole
+	// second). If set it takes precedence; poll_seconds then holds the
+	// rounded-up second value, so older versions still load the file.
+	PollMS        int    `json:"poll_ms,omitempty"`
+	Unit          string `json:"unit"`
+	Measurement   string `json:"measurement,omitempty"`
+	TrueMeansOpen bool   `json:"true_means_open,omitempty"`
+	InvertInput   bool   `json:"invert_input,omitempty"`
 	// Channel is the stable CCU channel number (":n"), see channels.go.
 	Channel int `json:"ccu_channel,omitempty"`
 }
@@ -87,6 +91,61 @@ func (r Register) Is64Bit() bool {
 // type cannot diverge.
 func (r Register) Exact64() bool {
 	return r.Is64Bit() && (r.Factor == 0 || r.Factor == 1) && r.Offset == 0
+}
+
+// Poll interval limits.
+const (
+	MinPollMS = 100
+	MaxPollMS = 86400 * 1000
+)
+
+// PollInterval is the effective polling interval of the register.
+func (r Register) PollInterval() time.Duration {
+	if r.PollMS > 0 {
+		return time.Duration(r.PollMS) * time.Millisecond
+	}
+	sec := r.PollSeconds
+	if sec <= 0 {
+		sec = 10
+	}
+	return time.Duration(sec) * time.Second
+}
+
+// NormalizePoll gives each interval exactly one stored form: whole seconds
+// only in poll_seconds, other values in poll_ms plus rounded-up poll_seconds.
+func NormalizePoll(r *Register) {
+	if r.PollMS <= 0 {
+		return
+	}
+	if r.PollMS%1000 == 0 {
+		r.PollSeconds = r.PollMS / 1000
+		r.PollMS = 0
+		return
+	}
+	r.PollSeconds = (r.PollMS + 999) / 1000
+}
+
+// MinPollInterval is the shortest interval of all enabled registers of
+// enabled devices (0 if none).
+func MinPollInterval(c *Config) time.Duration {
+	var min time.Duration
+	if c == nil {
+		return 0
+	}
+	for _, d := range c.Devices {
+		if !d.Enabled {
+			continue
+		}
+		for _, r := range d.Registers {
+			if !r.Enabled {
+				continue
+			}
+			if iv := r.PollInterval(); min == 0 || iv < min {
+				min = iv
+			}
+		}
+	}
+	return min
 }
 
 func Load(path string) (*Config, error) {
@@ -116,6 +175,9 @@ func ApplyDefaults(c *Config) {
 		}
 		if c.Devices[i].TimeoutMS <= 0 {
 			c.Devices[i].TimeoutMS = 1500
+		}
+		for j := range c.Devices[i].Registers {
+			NormalizePoll(&c.Devices[i].Registers[j])
 		}
 	}
 }
@@ -317,8 +379,14 @@ func ValidateRegister(r Register) error {
 	if int(r.Address)+words-1 > 65535 {
 		return fmt.Errorf("register ab adresse %d mit %d wort(en) ueberschreitet 65535", r.Address, words)
 	}
+	if r.PollMS < 0 || (r.PollMS > 0 && (r.PollMS < MinPollMS || r.PollMS > MaxPollMS)) {
+		return fmt.Errorf("poll_ms %d ist ungueltig (%d..%d)", r.PollMS, MinPollMS, MaxPollMS)
+	}
 	if r.PollSeconds < 1 || r.PollSeconds > 86400 {
 		return fmt.Errorf("poll_seconds %d ist ungueltig", r.PollSeconds)
+	}
+	if r.PollMS > 0 && r.PollSeconds != (r.PollMS+999)/1000 {
+		return fmt.Errorf("poll_seconds %d passt nicht zu poll_ms %d", r.PollSeconds, r.PollMS)
 	}
 	if r.Measurement != "" && r.Measurement != "generic" {
 		valid := map[string]bool{"number": true, "temperature": true, "humidity": true, "voltage": true, "current": true, "power": true, "energy": true, "frequency": true}

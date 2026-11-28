@@ -159,19 +159,19 @@ function workingDevice(){
 }
 function renderRegisters(){
   var d=$('deviceDialog')._working, tb=$('registerRows');tb.innerHTML='';
-  d.registers.forEach(function(r,i){var tr=document.createElement('tr');tr.innerHTML='<td><span class="regName">'+esc(r.name)+'</span></td><td>'+esc(typeName(r.type)+(r.type==='coil'?' ('+(r.coil_direction==='input'?'Eingang':'Ausgang')+')':''))+'</td><td>'+r.address+'</td><td>'+esc(r.datatype)+'</td><td>'+r.poll_seconds+' s</td><td><button type="button" data-r="'+i+'">Bearbeiten</button></td>';tb.appendChild(tr);});
+  d.registers.forEach(function(r,i){var tr=document.createElement('tr');tr.innerHTML='<td><span class="regName">'+esc(r.name)+'</span></td><td>'+esc(typeName(r.type)+(r.type==='coil'?' ('+(r.coil_direction==='input'?'Eingang':'Ausgang')+')':''))+'</td><td>'+r.address+'</td><td>'+esc(r.datatype)+'</td><td>'+esc(formatPoll(pollMs(r)))+'</td><td><button type="button" data-r="'+i+'">Bearbeiten</button></td>';tb.appendChild(tr);});
   tb.querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){openRegister(Number(this.getAttribute('data-r')));};});
 }
 function typeName(t){return {holding:'Holding',input:'Input',coil:'Coil',discrete:'Discrete'}[t]||t;}
 function blankRegister(){return {id:generateID('reg'),name:'',enabled:true,type:'holding',coil_direction:'',numeric_direction:'',address:0,datatype:'uint16',factor:1,offset:0,byte_swap:false,word_swap:false,dword_swap:false,poll_seconds:10,unit:'',measurement:''};}
 function openRegister(idx){
   editRegister=idx;var d=$('deviceDialog')._working,r=idx<0?blankRegister():JSON.parse(JSON.stringify(d.registers[idx]));$('registerDialog')._working=r;$('registerTitle').textContent=idx<0?'Register hinzufügen':'Register bearbeiten';
-  $('rName').value=r.name;$('rType').value=r.type;$('rCoilDirection').value=r.coil_direction||'output';$('rAddress').value=r.address;$('rDatatype').value=String(r.datatype).toUpperCase();$('rNumericDirection').value=r.numeric_direction||'';$('rMeasurement').value=r.measurement||'';$('rUnit').value=r.unit||'';$('rFactor').value=r.factor;$('rOffset').value=r.offset;$('rPoll').value=r.poll_seconds;$('rByteSwap').checked=r.byte_swap;$('rWordSwap').checked=r.word_swap;$('rDWordSwap').checked=!!r.dword_swap;$('rInvertInput').checked=!!r.invert_input;$('rTrueMeansOpen').checked=!!r.true_means_open;$('rEnabled').checked=r.enabled;
+  $('rName').value=r.name;$('rType').value=r.type;$('rCoilDirection').value=r.coil_direction||'output';$('rAddress').value=r.address;$('rDatatype').value=String(r.datatype).toUpperCase();$('rNumericDirection').value=r.numeric_direction||'';$('rMeasurement').value=r.measurement||'';$('rUnit').value=r.unit||'';$('rFactor').value=r.factor;$('rOffset').value=r.offset;showPoll(pollMs(r));$('rByteSwap').checked=r.byte_swap;$('rWordSwap').checked=r.word_swap;$('rDWordSwap').checked=!!r.dword_swap;$('rInvertInput').checked=!!r.invert_input;$('rTrueMeansOpen').checked=!!r.true_means_open;$('rEnabled').checked=r.enabled;
   $('registerResult').textContent='';$('deleteRegister').style.visibility=idx<0?'hidden':'visible';
   $('rSeries').checked=false;$('rSeries').disabled=idx>=0;$('rSeriesCount').value=2;syncSeries();syncDatatype();$('registerDialog').showModal();
 }
 function workingRegister(){
-  var r=$('registerDialog')._working;r.name=$('rName').value.trim();r.type=$('rType').value;r.coil_direction=r.type==='coil'?$('rCoilDirection').value:'';r.address=Number($('rAddress').value);r.datatype=$('rDatatype').value.toLowerCase();r.numeric_direction=r.type==='holding'?$('rNumericDirection').value:'';r.measurement=['holding','input'].includes(r.type)?$('rMeasurement').value:'';r.unit=$('rUnit').value.trim();r.factor=parseNumber($('rFactor').value,1);r.offset=parseNumber($('rOffset').value,0);r.poll_seconds=Number($('rPoll').value);r.byte_swap=$('rByteSwap').checked;r.word_swap=$('rWordSwap').checked;r.dword_swap=$('rDWordSwap').checked;r.invert_input=$('rInvertInput').checked;r.true_means_open=$('rTrueMeansOpen').checked;r.enabled=$('rEnabled').checked;return r;
+  var r=$('registerDialog')._working;r.name=$('rName').value.trim();r.type=$('rType').value;r.coil_direction=r.type==='coil'?$('rCoilDirection').value:'';r.address=Number($('rAddress').value);r.datatype=$('rDatatype').value.toLowerCase();r.numeric_direction=r.type==='holding'?$('rNumericDirection').value:'';r.measurement=['holding','input'].includes(r.type)?$('rMeasurement').value:'';r.unit=$('rUnit').value.trim();r.factor=parseNumber($('rFactor').value,1);r.offset=parseNumber($('rOffset').value,0);setPollMs(r,Number($('rPollMS').value));r.byte_swap=$('rByteSwap').checked;r.word_swap=$('rWordSwap').checked;r.dword_swap=$('rDWordSwap').checked;r.invert_input=$('rInvertInput').checked;r.true_means_open=$('rTrueMeansOpen').checked;r.enabled=$('rEnabled').checked;return r;
 }
 function parseNumber(v,def){var text=String(v).trim();if(!text)return def;return Number(text.replace(',','.'));}
 function numberedName(name,n){
@@ -204,10 +204,17 @@ function syncDatatype(){
   $('rMeasurement').disabled=(t!=='holding'&&t!=='input')||dt==='int64'||dt==='uint64'||dt==='bool';
   if($('rMeasurement').disabled)$('rMeasurement').value='';
 }
+// Poll interval: poll_ms (sub-second or non-whole seconds) has precedence;
+// whole seconds are stored only as poll_seconds. Same rule as the daemon.
+function pollMs(r){return r.poll_ms>0?r.poll_ms:(r.poll_seconds>0?r.poll_seconds*1000:10000)}
+function setPollMs(r,ms){if(Number.isInteger(ms)&&ms>0&&ms%1000===0){r.poll_seconds=ms/1000;delete r.poll_ms}else{r.poll_ms=ms;r.poll_seconds=Number.isInteger(ms)&&ms>0?Math.ceil(ms/1000):0}}
+function formatPoll(ms){if(ms<1000)return ms+' ms';if(ms%3600000===0)return (ms/3600000)+' h';if(ms%60000===0&&ms>=60000)return (ms/60000)+' min';return String(ms/1000).replace('.',',')+' s'}
+var POLL_PRESETS=[100,250,500,1000,2000,5000,10000,30000,60000,300000,600000,3600000];
+function showPoll(ms){$('rPollMS').value=ms;$('rPoll').value=POLL_PRESETS.indexOf(ms)>=0?String(ms):'custom'}
 function validRegister(r){
   if(!r.name)return 'Bitte eine Bezeichnung eingeben.';
   if(!Number.isInteger(r.address)||r.address<0||r.address>65535)return 'Registeradresse muss zwischen 0 und 65535 liegen.';
-  if(!Number.isInteger(r.poll_seconds)||r.poll_seconds<1||r.poll_seconds>86400)return 'Intervall muss zwischen 1 und 86400 s liegen.';
+  var pms=pollMs(r);if(!Number.isInteger(pms)||pms<100||pms>86400000||!Number.isInteger(r.poll_seconds)||r.poll_seconds<1||r.poll_seconds>86400)return 'Intervall muss zwischen 100 ms und 86400 s liegen.';
   if(!Number.isFinite(r.factor)||!Number.isFinite(r.offset))return 'Faktor und Offset müssen endliche Zahlen sein.';
   if(r.address+registerStride(r)-1>65535)return 'Die Registeradresse überschreitet mit dem Datentyp 65535.';
   if((r.datatype==='int64'||r.datatype==='uint64')&&r.numeric_direction==='output')return '64-Bit-Ausgänge sind nicht unterstützt.';
@@ -228,6 +235,8 @@ function validDevice(d){
 
 $('addDevice').onclick=function(){openDevice(-1);};
 $('addRegister').onclick=function(){openRegister(-1);};
+$('rPoll').onchange=function(){if($('rPoll').value!=='custom')$('rPollMS').value=$('rPoll').value};
+$('rPollMS').oninput=function(){showPoll(Number($('rPollMS').value))};
 $('rType').onchange=syncDatatype;
 $('rDatatype').onchange=syncDatatype;
 $('rNumericDirection').onchange=syncDatatype;

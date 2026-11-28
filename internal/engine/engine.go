@@ -166,20 +166,53 @@ func (e *Engine) Snapshot() []model.DeviceState {
 }
 
 func (e *Engine) setState(s model.DeviceState) {
+	s.Registers = append([]model.RegisterState(nil), s.Registers...)
 	e.mu.Lock()
 	e.states[s.ID] = s
 	e.mu.Unlock()
 }
 
 func registerInterval(r config.Register) time.Duration {
-	sec := r.PollSeconds
-	if sec <= 0 {
-		sec = 10
+	iv := r.PollInterval()
+	if iv < config.MinPollMS*time.Millisecond {
+		iv = config.MinPollMS * time.Millisecond
 	}
-	if sec < 1 {
-		sec = 1
+	return iv
+}
+
+// errorBackoff is the minimum distance between polls of a register whose
+// last read failed without a Modbus answer (timeout, connection refused).
+// It keeps 100 ms registers from hammering an unreachable device.
+const errorBackoff = time.Second
+
+// nextDue returns the next poll time. The grid due+n*interval is kept so
+// the mean rate is exact; missed slots are skipped, never caught up.
+func nextDue(due, now time.Time, iv time.Duration) (next time.Time, skipped int) {
+	next = due.Add(iv)
+	if next.After(now) {
+		return next, 0
 	}
-	return time.Duration(sec) * time.Second
+	n := int(now.Sub(due)/iv) + 1
+	next = due.Add(time.Duration(n) * iv)
+	if !next.After(now) {
+		next = next.Add(iv)
+		n++
+	}
+	return next, n - 1
+}
+
+// earliest returns the index of the enabled register due first, -1 if none.
+func earliest(d config.Device, nextPoll []time.Time) int {
+	best := -1
+	for i, r := range d.Registers {
+		if !r.Enabled || nextPoll[i].IsZero() {
+			continue
+		}
+		if best < 0 || nextPoll[i].Before(nextPoll[best]) {
+			best = i
+		}
+	}
+	return best
 }
 
 func (e *Engine) runDevice(ctx context.Context, d config.Device, writes <-chan writeRequest, tests <-chan testRequest) {
@@ -210,27 +243,80 @@ func (e *Engine) runDevice(ctx context.Context, d config.Device, writes <-chan w
 	client := mb.NewClient(net.JoinHostPort(d.Host, fmt.Sprint(d.Port)), byte(d.UnitID), d.Timeout())
 	defer client.Close()
 
-	// 250 ms is only the local scheduler resolution. It does not generate
-	// Modbus traffic unless a register is due.
-	ticker := time.NewTicker(250 * time.Millisecond)
-	defer ticker.Stop()
+	// The loop sleeps until the next register is due. Only one register is
+	// polled per pass, so pending writes and tests are served between polls
+	// even with many fast registers.
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+
+	handleWrite := func(wr writeRequest) {
+		if wr.numeric != nil {
+			e.writeNumeric(client, d, &state, wr)
+		} else {
+			e.writeCoil(client, d, &state, wr)
+		}
+		recomputeDeviceState(&state)
+		e.setState(state)
+	}
+	handleTest := func(t testRequest) {
+		if t.register == nil {
+			// The existing client has been used successfully only if its state is ONLINE.
+			t.result <- TestResult{OK: state.State == "ONLINE", Error: func() string {
+				if state.State != "ONLINE" {
+					return "Geraet nicht online: " + state.State
+				}
+				return ""
+			}()}
+		} else {
+			t.result <- testRegisterWithClient(client, *t.register)
+		}
+	}
 
 	for {
-		now = time.Now()
-		changed := false
-		for i, r := range d.Registers {
-			if !r.Enabled || nextPoll[i].IsZero() || now.Before(nextPoll[i]) {
-				continue
-			}
-			e.pollRegister(d, client, &state, i, r)
-			nextPoll[i] = now.Add(registerInterval(r))
-			changed = true
-		}
-		if changed {
-			recomputeDeviceState(&state)
+		// Writes first: a switching command must not wait behind polls.
+		select {
+		case <-ctx.Done():
+			state.State = "STOPPED"
+			state.Connected = false
 			e.setState(state)
+			return
+		case wr := <-writes:
+			handleWrite(wr)
+			continue
+		case t := <-tests:
+			handleTest(t)
+			continue
+		default:
 		}
 
+		i := earliest(d, nextPoll)
+		now = time.Now()
+		if i >= 0 && !now.Before(nextPoll[i]) {
+			r := d.Registers[i]
+			due := nextPoll[i]
+			ok := e.pollRegister(d, client, &state, i, r)
+			done := time.Now()
+			next, _ := nextDue(due, done, registerInterval(r))
+			if !ok && next.Sub(done) < errorBackoff {
+				next = done.Add(errorBackoff)
+			}
+			nextPoll[i] = next
+			recomputeDeviceState(&state)
+			e.setState(state)
+			continue
+		}
+
+		wait := time.Hour
+		if i >= 0 {
+			wait = nextPoll[i].Sub(now)
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(wait)
 		select {
 		case <-ctx.Done():
 			state.State = "STOPPED"
@@ -238,26 +324,10 @@ func (e *Engine) runDevice(ctx context.Context, d config.Device, writes <-chan w
 			e.setState(state)
 			return
 		case t := <-tests:
-			if t.register == nil {
-				// The existing client has been used successfully only if its state is ONLINE.
-				t.result <- TestResult{OK: state.State == "ONLINE", Error: func() string {
-					if state.State != "ONLINE" {
-						return "Geraet nicht online: " + state.State
-					}
-					return ""
-				}()}
-			} else {
-				t.result <- testRegisterWithClient(client, *t.register)
-			}
+			handleTest(t)
 		case wr := <-writes:
-			if wr.numeric != nil {
-				e.writeNumeric(client, d, &state, wr)
-			} else {
-				e.writeCoil(client, d, &state, wr)
-			}
-			recomputeDeviceState(&state)
-			e.setState(state)
-		case <-ticker.C:
+			handleWrite(wr)
+		case <-timer.C:
 		}
 	}
 }
@@ -320,10 +390,12 @@ func (e *Engine) writeCoil(client *mb.Client, d config.Device, state *model.Devi
 	state.LastSeen = &now
 }
 
-func (e *Engine) pollRegister(d config.Device, client *mb.Client, state *model.DeviceState, i int, r config.Register) {
+// pollRegister reads one register. It returns false only for a transport
+// failure (no Modbus answer); exceptions and decode errors count as answered.
+func (e *Engine) pollRegister(d config.Device, client *mb.Client, state *model.DeviceState, i int, r config.Register) bool {
 	if err := config.ValidateRegister(r); err != nil {
 		state.Registers[i].Value = model.Value{Quality: model.QualityConfigError, Error: err.Error()}
-		return
+		return true
 	}
 
 	fc := byte(0)
@@ -365,7 +437,8 @@ func (e *Engine) pollRegister(d config.Device, client *mb.Client, state *model.D
 	}
 	if err != nil {
 		var ex *mb.ExceptionError
-		if errors.As(err, &ex) {
+		answered := errors.As(err, &ex)
+		if answered {
 			when := time.Now()
 			state.LastSeen = &when
 			state.Registers[i].ModbusException = &model.ModbusException{
@@ -378,7 +451,7 @@ func (e *Engine) pollRegister(d config.Device, client *mb.Client, state *model.D
 		state.Registers[i].Value = model.Value{Quality: model.QualityReadError, Error: humanError(err)}
 		state.ErrorCount++
 		state.LastError = humanError(err)
-		return
+		return answered
 	}
 
 	raw, val, err := decode(r, data)
@@ -389,13 +462,14 @@ func (e *Engine) pollRegister(d config.Device, client *mb.Client, state *model.D
 		state.Registers[i].Value = model.Value{Quality: model.QualityReadError, Error: err.Error()}
 		state.ErrorCount++
 		state.LastError = err.Error()
-		return
+		return true
 	}
 
 	now := time.Now()
 	state.Registers[i].ModbusException = nil
 	state.Registers[i].Value = model.Value{Raw: raw, Value: val, Timestamp: now, Quality: model.QualityGood}
 	state.LastSeen = &now
+	return true
 }
 
 func recomputeDeviceState(state *model.DeviceState) {

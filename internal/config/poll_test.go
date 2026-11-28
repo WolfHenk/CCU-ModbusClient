@@ -143,3 +143,28 @@ func TestPollFileRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+// Test the actual load/save entry points: ValidateRegister alone cannot
+// detect a contradictory pair after ApplyDefaults has normalized it.
+func TestPollContradictionRejectedBeforeNormalization(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "contradictory.json")
+	original := `{"schema":2,"devices":[{"id":"d","name":"D","enabled":true,"host":"127.0.0.1","port":502,"unit_id":1,"ccu_address":"MBC000000F001","timeout_ms":1500,"registers":[{"id":"a","name":"A","enabled":true,"type":"coil","coil_direction":"input","address":1,"datatype":"bool","poll_seconds":2,"poll_ms":100}]}]}`
+	if err := os.WriteFile(p, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(p); err == nil || !strings.Contains(err.Error(), "passt nicht") {
+		t.Fatalf("Load accepted contradictory poll values: %v", err)
+	}
+	var c Config
+	if err := json.Unmarshal([]byte(original), &c); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteAtomic(p, &c); err == nil || !strings.Contains(err.Error(), "passt nicht") {
+		t.Fatalf("WriteAtomic accepted contradictory poll values: %v", err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil || string(b) != original {
+		t.Fatalf("rejected write changed file: %v", err)
+	}
+}

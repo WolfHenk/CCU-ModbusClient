@@ -157,9 +157,30 @@ func Load(path string) (*Config, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, err
 	}
+	if err := validatePollPairs(&c); err != nil {
+		return nil, err
+	}
 	ApplyDefaults(&c)
 	EnsureAllChannels(&c) // files without numbers: legacy numbering
 	return &c, nil
+}
+
+// validatePollPairs must run before ApplyDefaults: NormalizePoll would
+// otherwise erase a contradictory poll_seconds/poll_ms pair. A missing
+// poll_seconds is allowed for newly created millisecond-only registers.
+func validatePollPairs(c *Config) error {
+	if c == nil {
+		return nil
+	}
+	for _, d := range c.Devices {
+		for _, r := range d.Registers {
+			if r.PollMS > 0 && r.PollSeconds > 0 &&
+				r.PollSeconds != (r.PollMS+999)/1000 {
+				return fmt.Errorf("%s: Register %s: poll_seconds %d passt nicht zu poll_ms %d", d.ID, r.ID, r.PollSeconds, r.PollMS)
+			}
+		}
+	}
+	return nil
 }
 
 func ApplyDefaults(c *Config) {
@@ -183,6 +204,9 @@ func ApplyDefaults(c *Config) {
 }
 
 func WriteAtomic(path string, c *Config) error {
+	if err := validatePollPairs(c); err != nil {
+		return err
+	}
 	ApplyDefaults(c)
 	if errs := Validate(c); len(errs) > 0 {
 		return errs[0]

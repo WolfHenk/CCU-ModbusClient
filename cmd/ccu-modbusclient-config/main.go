@@ -30,7 +30,7 @@ import (
 	"path/filepath"
 )
 
-var version = "0.3.8"
+var version = "0.3.9"
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "-version" {

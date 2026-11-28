@@ -3,7 +3,7 @@
 // Datei:        tools/ui_test.js
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.9
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -173,6 +173,46 @@ async function test(name,fn){
   assert.equal(saved.byte_swap,true);
   assert.equal(saved.word_swap,true);
   assert.equal(saved.unit,'°C');
+ });
+ await test('poll interval round trip legacy seconds and fast ms',async()=>{
+  const cases=[[{poll_seconds:1},1000,{poll_seconds:1}],[{poll_seconds:2},2000,{poll_seconds:2}],
+   [{poll_seconds:10},10000,{poll_seconds:10}],[{poll_seconds:120},120000,{poll_seconds:120}],
+   [{poll_seconds:1,poll_ms:100},100,{poll_seconds:1,poll_ms:100}],[{poll_seconds:1,poll_ms:250},250,{poll_seconds:1,poll_ms:250}],
+   [{poll_seconds:1,poll_ms:500},500,{poll_seconds:1,poll_ms:500}],[{poll_seconds:2,poll_ms:1500},1500,{poll_seconds:2,poll_ms:1500}]];
+  for(const [inp,ms,out] of cases){
+   const r=makeRegister('Takt');delete r.poll_seconds;Object.assign(r,inp);
+   const env=setup({schema:2,devices:[makeDevice([r])]});await env.settle();
+   click(env.elements.devices,'[data-edit]');click(env.elements.registerRows,'[data-r]');
+   assert.equal(Number(env.elements.rPollMS.value),ms,'shown ms '+JSON.stringify(inp));
+   env.elements.applyRegister.onclick();env.elements.applyDevice.onclick();
+   await env.elements.saveAll.onclick();await env.settle();
+   const saved=env.writes[0].devices[0].registers[0];
+   assert.equal(saved.poll_seconds,out.poll_seconds,JSON.stringify(inp));
+   assert.equal(saved.poll_ms,out.poll_ms,JSON.stringify(inp));
+  }
+ });
+ await test('poll interval edit to 100 ms and back to 2 s, invalid values rejected',async()=>{
+  const env=setup({schema:2,devices:[makeDevice()]});await env.settle();
+  click(env.elements.devices,'[data-edit]');click(env.elements.registerRows,'[data-r]');
+  env.elements.rPoll.value='100';env.elements.rPoll.onchange();
+  assert.equal(Number(env.elements.rPollMS.value),100);
+  env.elements.applyRegister.onclick();
+  let r=env.elements.deviceDialog._working.registers[0];
+  assert.equal(r.poll_ms,100);assert.equal(r.poll_seconds,1);
+  click(env.elements.registerRows,'[data-r]');
+  assert.equal(env.elements.rPoll.value,'100');
+  env.elements.rPollMS.value='2000';env.elements.rPollMS.oninput();
+  assert.equal(env.elements.rPoll.value,'2000');
+  env.elements.applyRegister.onclick();
+  r=env.elements.deviceDialog._working.registers[0];
+  assert.equal(r.poll_ms,undefined);assert.equal(r.poll_seconds,2);
+  for(const bad of ['0','-100','99','86400001','12.5']){
+   click(env.elements.registerRows,'[data-r]');
+   env.elements.rPollMS.value=bad;env.elements.applyRegister.onclick();
+   r=env.elements.deviceDialog._working.registers[0];
+   assert.equal(r.poll_seconds,2,'bad '+bad+' must not be applied');assert.equal(r.poll_ms,undefined);
+   env.elements.registerDialog.close();
+  }
  });
  await test('64-bit register series respects four-word stride and unique IDs',async()=>{
   const env=setup({schema:2,devices:[makeDevice([])]});await env.settle();

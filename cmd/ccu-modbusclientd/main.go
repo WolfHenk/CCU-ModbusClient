@@ -3,7 +3,7 @@
 // Datei:        cmd/ccu-modbusclientd/main.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.9
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -107,7 +107,7 @@ func runWithEvents(ctx context.Context, path, ccuURL, eventURL string, check boo
 	return runtime.ServeRegistered(ctx)
 }
 
-var version = "0.3.8"
+var version = "0.3.9"
 
 func main() {
 	showVersion := flag.Bool("version", false, "print program version and exit")

@@ -1,8 +1,8 @@
 # CCU-ModbusClient
 
-**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.8
+**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.9
 
-**⬇️ [Installationspaket 0.3.8 direkt herunterladen (26,8 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
+**⬇️ [Installationspaket 0.3.9 direkt herunterladen (26,8 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.9/releases/CCU-ModbusClient-0.3.9-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
 
 Eigenständiges Add-on, das Modbus-TCP-Geräte (z. B. SPS, I/O-Module, Zähler) in eine
 HomeMatic-Zentrale einbindet. Die eingestellte Software *CCU-Modbus* sowie deren Geräte, Daten
@@ -10,7 +10,7 @@ und Kennungen werden nicht übernommen.
 
 | | |
 |---|---|
-| Version | 0.3.8 |
+| Version | 0.3.9 |
 | Plattformen | Linux AMD64, ARM64, ARMv7 |
 | Lizenz | [CCU-ModbusClient-Lizenz 1.1](LICENSE) – kostenlos, auch gewerblich |
 | Sprache | Go 1.25.14, statisch gebaut |
@@ -101,6 +101,14 @@ Maßgeblich ist der vollständige Text in [LICENSE](LICENSE).
 Rechte Dritter: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) und [third_party/licenses](third_party/licenses).
 
 ---
+
+## Änderungen in 0.3.9
+
+- **Schnelle Abfrageintervalle.** Jedes Register kann jetzt auch alle 0,1 s, 0,25 s oder 0,5 s abgefragt werden; bisher waren ganze Sekunden ab 1 s möglich. Die WebUI bietet Voreinstellungen von 0,1 s bis 1 h und ein freies Feld in Millisekunden (100 ms bis 24 h).
+- Gespeichert wird eindeutig: ganze Sekunden wie bisher nur als `poll_seconds`, andere Werte zusätzlich als `poll_ms` (z. B. `"poll_ms": 100, "poll_seconds": 1`). Bestehende Konfigurationen bleiben unverändert. Ein Downgrade auf 0.3.8 lädt solche Dateien weiterhin und fragt dann im aufgerundeten Sekundentakt ab. Widersprüchliche Paare (z. B. `poll_seconds` 2 mit `poll_ms` 100) werden abgelehnt.
+- **Neuer Abfrageablauf.** Statt fest alle 250 ms zu prüfen, wartet der Client gezielt bis zum nächsten fälligen Register und fragt pro Durchgang eines ab. Schreibbefehle gehen vor und warten höchstens auf eine laufende Abfrage. Verpasste Takte (langsames Gerät) werden übersprungen statt nachgeholt; es entsteht kein Rückstau. Antwortet ein Gerät nicht (Zeitüberschreitung, Verbindung abgelehnt), wird dasselbe Register frühestens nach 1 s erneut versucht.
+- **Schnellere Weitergabe an die CCU.** Werte wurden bisher höchstens alle 0,5 s an die CCU gemeldet; dieser Takt folgt jetzt dem schnellsten aktiven Register (0,1–0,5 s). Gemessen auf einer Test-CCU: 100-ms-Register im Mittel nach 0,12 s im CCU-Datenpunkt. Ohne Register unter 0,5 s bleibt alles wie in 0.3.8.
+- Hinweis: Schnelles Abfragen erzeugt entsprechend mehr Modbus-Verkehr. Nur Register schnell stellen, bei denen es nötig ist, und prüfen, ob das Gerät die Rate verträgt.
 
 ## Änderungen in 0.3.8
 
@@ -255,7 +263,7 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 - `make build` erzeugt Daemon und Konfigurationswerkzeug für AMD64, ARM64 und ARMv7
   (`CGO_ENABLED=0`, `-trimpath`).
 - `make package` prüft die Quellen und erstellt beide Archive.
-- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.8`.
+- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.9`.
 
 ---
 
@@ -263,8 +271,8 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 
 | Archiv | Inhalt |
 |---|---|
-| `CCU-ModbusClient-0.3.8-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
-| `CCU-ModbusClient-0.3.8-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
+| `CCU-ModbusClient-0.3.9-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
+| `CCU-ModbusClient-0.3.9-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
 
 Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
@@ -272,10 +280,10 @@ Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
 ## Installation und Direktdownload
 
-**[CCU-ModbusClient 0.3.8 – Installationspaket direkt herunterladen (25,6 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.8/releases/CCU-ModbusClient-0.3.8-INSTALL.tar.gz)**
+**[CCU-ModbusClient 0.3.9 – Installationspaket direkt herunterladen (25,6 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.9/releases/CCU-ModbusClient-0.3.9-INSTALL.tar.gz)**
 
-Diese Datei heißt **`CCU-ModbusClient-0.3.8-INSTALL.tar.gz`** und ist **26.831.657 Byte** groß.
-Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.8-SOURCE.tar.gz`** (175.617 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
+Diese Datei heißt **`CCU-ModbusClient-0.3.9-INSTALL.tar.gz`** und ist **26.831.657 Byte** groß.
+Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.9-SOURCE.tar.gz`** (175.617 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
 
 SHA-256 des richtigen Installationsarchivs:
 

@@ -3,7 +3,7 @@
 // Datei:        cmd/ccu-modbusclientd/intervals.go
 // Ersteller:    Wolfram Henkel
 // Datum:        28. Nov. 2026
-// Version:      0.3.8
+// Version:      0.3.9
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //

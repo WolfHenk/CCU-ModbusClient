@@ -3,7 +3,7 @@
 // Datei:        packaging/www/app.js
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.9
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //

@@ -40,6 +40,18 @@ Schaltaktoren, Kontakte und Messwerte erscheinen mit Kanälen und Datenpunkten w
 HomeMatic-Geräten und lassen sich in Programmen und Skripten wie gewohnt verwenden. Die Übersetzung in die Modbus-Sichtweise geschieht vollständig im
 CCU-ModbusClient-System.
 
+### Werte in CCU-Skripten lesen
+
+Datenpunkte heißen wie bei anderen Schnittstellen `Schnittstelle.Geräteadresse:Kanal.Datenpunkt`:
+
+```
+var wert = dom.GetObject("CCU-ModbusClient.MBC284601F601:4.VALUE").Value();
+```
+
+- Die Geräteadresse (beginnt mit `MBC`) und die Kanalnummer stehen in der WebUI unter *Einstellungen → Geräte*.
+- Der Datenpunktname hängt von der Art des Registers ab, z. B. `VALUE` (Zahl), `STATE` (binär), `LEVEL` (schreibbarer Sollwert), `ENERGY_COUNTER`, `POWER`, `TEMPERATURE` (gewählte Messgröße). Im Zweifel den Kanal in der WebUI unter *Status und Bedienung* öffnen.
+- `dom.GetObject("Gerätename")` liefert das Gerät, nicht einen Wert; `DPByHssDP()` erwartet den Datenpunktnamen (z. B. `"VALUE"`) und muss auf dem Kanal aufgerufen werden.
+
 ---
 
 ## ⚠️ Wichtiger Sicherheitshinweis zu Schreibzugriffen
@@ -101,6 +113,13 @@ Maßgeblich ist der vollständige Text in [LICENSE](LICENSE).
 Rechte Dritter: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) und [third_party/licenses](third_party/licenses).
 
 ---
+
+## Änderungen in 0.3.10
+
+- **Hostname statt IP-Adresse.** Ein Gerät kann jetzt auch mit Hostnamen (z. B. `wechselrichter.fritz.box`) angelegt werden; bisher scheiterte das Speichern. Der Name wird bei jedem Verbindungsaufbau neu aufgelöst. Die CCU-Geräteadresse wird aus dem Namen selbst gebildet, nicht aus der aufgelösten IP-Adresse; sie bleibt also gleich, wenn sich die IP-Adresse hinter dem Namen ändert. Erlaubt sind IPv4-Adressen und Hostnamen nach RFC 1123 (Buchstaben, Ziffern, Bindestrich). Bestehende Geräte mit IP-Adresse behalten ihre Adresse, Kanäle und Verknüpfungen unverändert.
+- **Abbrechen ohne Pflichtfelder.** „Abbrechen“ und „×“ in den Dialogen „Gerät hinzufügen“ und „Register hinzufügen“ schließen jetzt auch bei leeren Pflichtfeldern.
+- **Registerliste sortierbar.** Im Gerätedialog lassen sich die Register per Klick auf die Spaltenüberschrift nach Name, Typ, Adresse, Datentyp oder Intervall sortieren (erneuter Klick: absteigend, dritter Klick: gespeicherte Reihenfolge). Die Sortierung betrifft nur die Anzeige; gespeicherte Reihenfolge und CCU-Kanalnummern ändern sich nicht.
+- README: Abschnitt [Werte in CCU-Skripten lesen](#werte-in-ccu-skripten-lesen).
 
 ## Änderungen in 0.3.9
 

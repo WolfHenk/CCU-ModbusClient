@@ -3,7 +3,7 @@
 // Datei:        tools/ui_test.js
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.9
+// Version:      0.3.10
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -290,6 +290,47 @@ async function test(name,fn){
   assert.equal(env.getDirty(),true);
   await env.elements.installUpdate.onclick();await env.settle();
   assert.equal(env.updateRequests.some(x=>x.act==='install'),false);
+ });
+ await test('0.3.10: cancel and close buttons skip form validation',async()=>{
+  const cancels=[...html.matchAll(/<button value="cancel"[^>]*>/g)].map(m=>m[0]);
+  assert.equal(cancels.length,4);
+  assert.ok(cancels.every(b=>/\bformnovalidate\b/.test(b)),'cancel without formnovalidate');
+ });
+ await test('0.3.10: host names accepted, malformed hosts rejected',async()=>{
+  for(const [host,ok] of [['fronius.example.cc',true],['Fronius',true],['host.domain.cc.',true],['192.0.2.7',true],
+    ['192.168.3',false],['192.168.003.1',false],['256.1.1.1',false],['a..b',false],['-x.de',false],['a_b.de',false],['::1',false]]){
+   const env=setup({schema:2,devices:[]});await env.settle();
+   env.elements.addDevice.onclick();env.elements.dName.value='Neu';env.elements.dHost.value=host;
+   env.elements.dPort.value='502';env.elements.dUnit.value='1';env.elements.dTimeout.value='1500';env.elements.dRetries.value='0';env.elements.dEnabled.checked=true;
+   env.elements.applyDevice.onclick();
+   assert.equal(env.elements.devices.children.length,ok?1:0,host);
+   assert.equal(env.getDirty(),ok,host);
+  }
+ });
+ await test('0.3.10: register sorting is display-only and keeps real indexes',async()=>{
+  const a=makeRegister('Beta','int16','ra');a.address=30;
+  const b=makeRegister('alpha','int16','rb');b.address=10;
+  const c=makeRegister('Gamma','int16','rc');c.address=20;
+  const env=setup({schema:2,devices:[makeDevice([a,b,c])]});await env.settle();
+  click(env.elements.devices,'[data-edit]');
+  const order=()=>env.elements.registerRows.children.map(tr=>Number(tr.innerHTML.match(/data-r="(\d+)"/)[1]));
+  assert.deepEqual(order(),[0,1,2]);
+  env.elements.sortAddress.onclick();
+  assert.deepEqual(order(),[1,2,0]);
+  assert.equal(env.elements.sortAddress.dataset.arrow,' ▲');
+  env.elements.sortAddress.onclick();
+  assert.deepEqual(order(),[0,2,1]);
+  env.elements.sortName.onclick();
+  assert.deepEqual(order(),[1,0,2]);
+  click(env.elements.registerRows,'[data-r]',0);
+  assert.equal(env.elements.rName.value,'alpha','first row opens the register it shows');
+  env.elements.registerDialog.close();
+  env.elements.sortName.onclick();env.elements.sortName.onclick();
+  assert.deepEqual(order(),[0,1,2],'third click restores stored order');
+  env.elements.sortAddress.onclick();
+  env.elements.applyDevice.onclick();
+  await env.elements.saveAll.onclick();await env.settle();
+  assert.deepEqual(env.writes[0].devices[0].registers.map(r=>r.id),['ra','rb','rc'],'stored order unchanged');
  });
  if(!process.exitCode)console.log('UI_WORKFLOW_TESTS_PASS');
 })();

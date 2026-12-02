@@ -4,7 +4,7 @@
  * Datei:        packaging/www/style.css
  * Ersteller:    Wolfram Henkel
  * Datum:        05. Nov. 2026
- * Version:      0.3.0
+ * Version:      0.3.10
  *
  * Copyright (c) 2026 Wolfram Henkel.
  *
@@ -34,3 +34,6 @@
 .regName{display:inline-block}.regIcon{display:none}
 dialog{max-width:min(940px,96vw)}
 @media(max-width:700px){.top{flex-wrap:wrap}.logo{max-width:100%;height:auto}.toolbar{align-items:flex-start;flex-direction:column}}
+
+/* 0.3.10: sortable register table (display only) */
+th.sortable{cursor:pointer;user-select:none;white-space:nowrap}th.sortable:hover{background:#e3e7eb}th.sortable::after{content:attr(data-arrow);color:#346da6}

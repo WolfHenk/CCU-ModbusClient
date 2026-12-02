@@ -3,7 +3,7 @@
 // Datei:        internal/config/config.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.9
+// Version:      0.3.10
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -330,6 +330,10 @@ func ValidateDevice(d Device) []error {
 	}
 	if strings.TrimSpace(d.Host) == "" {
 		out = append(out, errors.New("host fehlt"))
+	} else if d.Enabled && !ValidHost(d.Host) {
+		// Only enabled devices: a disabled entry from an older configuration
+		// must not prevent the configuration from loading.
+		out = append(out, fmt.Errorf("host %q ist weder IPv4-Adresse noch gueltiger Hostname", d.Host))
 	}
 	if d.Port < 1 || d.Port > 65535 {
 		out = append(out, fmt.Errorf("port %d ist ungueltig", d.Port))

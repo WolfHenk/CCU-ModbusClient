@@ -3,7 +3,7 @@
 // Datei:        packaging/www/app.js
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.9
+// Version:      0.3.10
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -157,9 +157,49 @@ function workingDevice(){
   var d=$('deviceDialog')._working;
   d.name=$('dName').value.trim();d.host=$('dHost').value.trim();d.port=Number($('dPort').value);d.unit_id=Number($('dUnit').value);d.timeout_ms=Number($('dTimeout').value);d.retries=Number($('dRetries').value);d.enabled=$('dEnabled').checked;return d;
 }
+// Register table sorting is display-only: the stored register order (and with
+// it CCU channel assignment) is never changed. Data-r keeps the real index.
+var regSort={key:'',dir:1};
+function regSortValue(r,key){
+  switch(key){
+    case 'name':return String(r.name||'').toLowerCase();
+    case 'type':return typeName(r.type)+(r.type==='coil'?(r.coil_direction==='input'?'1':'2'):'');
+    case 'address':return Number(r.address);
+    case 'datatype':return String(r.datatype||'');
+    case 'poll':return pollMs(r);
+  }
+  return 0;
+}
+function sortedRegisterIndexes(regs){
+  var idx=regs.map(function(_,i){return i;});
+  if(!regSort.key)return idx;
+  return idx.sort(function(a,b){
+    var x=regSortValue(regs[a],regSort.key),y=regSortValue(regs[b],regSort.key);
+    var c=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y),'de',{numeric:true});
+    if(c===0&&regSort.key!=='address')c=Number(regs[a].address)-Number(regs[b].address);
+    return c*regSort.dir||a-b;
+  });
+}
+var SORT_HEADS={name:'sortName',type:'sortType',address:'sortAddress',datatype:'sortDatatype',poll:'sortPoll'};
+function renderSortHeads(){
+  Object.keys(SORT_HEADS).forEach(function(k){
+    var th=$(SORT_HEADS[k]);if(!th)return;
+    th.dataset.arrow=regSort.key===k?(regSort.dir>0?' ▲':' ▼'):'';
+  });
+}
+Object.keys(SORT_HEADS).forEach(function(k){
+  var th=$(SORT_HEADS[k]);if(!th)return;
+  th.onclick=function(){
+    if(regSort.key!==k){regSort.key=k;regSort.dir=1;}
+    else if(regSort.dir>0){regSort.dir=-1;}
+    else{regSort.key='';regSort.dir=1;}
+    renderRegisters();
+  };
+});
 function renderRegisters(){
   var d=$('deviceDialog')._working, tb=$('registerRows');tb.innerHTML='';
-  d.registers.forEach(function(r,i){var tr=document.createElement('tr');tr.innerHTML='<td><span class="regName">'+esc(r.name)+'</span></td><td>'+esc(typeName(r.type)+(r.type==='coil'?' ('+(r.coil_direction==='input'?'Eingang':'Ausgang')+')':''))+'</td><td>'+r.address+'</td><td>'+esc(r.datatype)+'</td><td>'+esc(formatPoll(pollMs(r)))+'</td><td><button type="button" data-r="'+i+'">Bearbeiten</button></td>';tb.appendChild(tr);});
+  renderSortHeads();
+  sortedRegisterIndexes(d.registers).forEach(function(i){var r=d.registers[i];var tr=document.createElement('tr');tr.innerHTML='<td><span class="regName">'+esc(r.name)+'</span></td><td>'+esc(typeName(r.type)+(r.type==='coil'?' ('+(r.coil_direction==='input'?'Eingang':'Ausgang')+')':''))+'</td><td>'+r.address+'</td><td>'+esc(r.datatype)+'</td><td>'+esc(formatPoll(pollMs(r)))+'</td><td><button type="button" data-r="'+i+'">Bearbeiten</button></td>';tb.appendChild(tr);});
   tb.querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){openRegister(Number(this.getAttribute('data-r')));};});
 }
 function typeName(t){return {holding:'Holding',input:'Input',coil:'Coil',discrete:'Discrete'}[t]||t;}
@@ -222,8 +262,20 @@ function validRegister(r){
   if((r.type==='coil'||r.type==='discrete')&&r.datatype!=='bool')return 'Coils/Discrete müssen BOOL sein.';
   return '';
 }
+// Same rule as config.ValidHost (daemon): IPv4 literal or RFC 1123 host name;
+// last label not purely numeric, so a truncated IPv4 address is rejected.
+function validHost(h){
+  // Go's net.ParseIP rejects leading zeros, so do we.
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(h))return h.split('.').every(function(x){return /^(0|[1-9]\d{0,2})$/.test(x)&&Number(x)<=255;});
+  var n=h.replace(/\.$/,'').toLowerCase();
+  if(!n||n.length>253)return false;
+  var labels=n.split('.');
+  if(!labels.every(function(l){return /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(l);}))return false;
+  return !/^\d+$/.test(labels[labels.length-1]);
+}
 function validDevice(d){
   if(!d.name||!d.host)return 'Name und IP-Adresse/Host sind Pflichtfelder.';
+  if(d.enabled&&!validHost(d.host))return 'Ungültige IP-Adresse bzw. ungültiger Hostname: '+d.host;
   if(!Number.isInteger(d.port)||d.port<1||d.port>65535)return 'Port muss zwischen 1 und 65535 liegen.';
   if(!Number.isInteger(d.unit_id)||d.unit_id<0||d.unit_id>255)return 'Unit-ID muss zwischen 0 und 255 liegen.';
   if(!Number.isInteger(d.timeout_ms)||d.timeout_ms<100||d.timeout_ms>30000)return 'Timeout muss zwischen 100 und 30000 ms liegen.';

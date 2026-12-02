@@ -4,7 +4,7 @@
 # Datei:        packaging/www/api.cgi
 # Ersteller:    Wolfram Henkel
 # Datum:        05. Nov. 2026
-# Version:      0.3.0
+# Version:      0.3.11
 #
 # Copyright (c) 2026 Wolfram Henkel.
 #
@@ -72,7 +72,12 @@ if {[catch {
  catch {close $f}
  catch {file delete -- $tmp}
  puts "Status: 400 Bad Request\r\n\r"
- puts {{"ok":false,"error":"Konfiguration ungueltig oder Speichern fehlgeschlagen"}}
+ if {[string match "*was deleted meanwhile*" $err]} {
+  # Fixed text only; no tool output reaches the page.
+  puts {{"ok":false,"error":"Ein Ger\u00e4t wurde inzwischen in der CCU gel\u00f6scht. Bitte die Seite neu laden; ungespeicherte \u00c4nderungen gehen dabei verloren."}}
+ } else {
+  puts {{"ok":false,"error":"Konfiguration ungueltig oder Speichern fehlgeschlagen"}}
+ }
  exit 0
 }
 file delete -- $tmp

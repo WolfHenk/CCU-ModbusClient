@@ -81,11 +81,10 @@ func serveXMLRPC(ctx context.Context, path, addr, restartCmd string) error {
 		}
 		deliveryMu.Unlock()
 	}()
-	deletions := &deleteService{configPath: path, restartCmd: restartCmd, restartIn: time.Second, rega: ccurpc.Client{URL: "http://127.0.0.1:1999/"}}
+	deletions := newDeleteService(path, restartCmd, config.DeviceAddresses(cfg))
 	if err := deletions.register(handler); err != nil {
 		return err
 	}
-	configured := config.DeviceAddresses(cfg)
 	registration := ccurpc.NewInterfaceRegistration()
 	registration.OnInit = func(receiver, id string) error {
 		if _, err := strconv.ParseUint(id, 10, 32); err != nil {
@@ -102,7 +101,7 @@ func serveXMLRPC(ctx context.Context, path, addr, restartCmd string) error {
 		}
 		// Explicitly deleted devices: remove their CCU objects (after init
 		// has returned; ReGa calls back into this daemon while deleting).
-		go deletions.processPending(ctx, id, configured)
+		deletions.startPendingWorker(ctx, id)
 		deliveryMu.Lock()
 		if deliveryCancel != nil {
 			deliveryCancel()

@@ -68,6 +68,15 @@ func loadClientConfig(path string, checkOnly bool) (*config.Config, error) {
 	if err := validateClientConfigPath(path); err != nil {
 		return nil, err
 	}
+	// Writing mode: read, allocate and write under the configuration lock,
+	// so a concurrent save of the WebUI is neither lost nor overwritten.
+	if !checkOnly {
+		unlock, err := config.LockConfig(path)
+		if err != nil {
+			return nil, err
+		}
+		defer unlock()
+	}
 	cfg, err := config.Load(path)
 	if err != nil {
 		return nil, err
@@ -80,11 +89,6 @@ func loadClientConfig(path string, checkOnly bool) (*config.Config, error) {
 		return nil, err
 	}
 	if changed && !checkOnly {
-		unlock, err := config.LockConfig(path)
-		if err != nil {
-			return nil, err
-		}
-		defer unlock()
 		if err := config.WriteAtomic(path, assigned); err != nil {
 			return nil, fmt.Errorf("persist MBC serials before registration: %w", err)
 		}

@@ -3,7 +3,7 @@
 // Datei:        cmd/ccu-modbusclient-config/main.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.11
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -30,7 +30,7 @@ import (
 	"path/filepath"
 )
 
-var version = "0.3.10"
+var version = "0.3.11"
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "-version" {
@@ -123,10 +123,12 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		if errs := config.Validate(&cfg); len(errs) > 0 {
 			return errs[0]
 		}
-		assigned, _, err := ccurpc.AllocateClientSerials(&cfg)
+		// The daemon also changes this file (CCU deleteDevice): one writer at a time.
+		unlock, err := config.LockConfig(path)
 		if err != nil {
 			return err
 		}
+		defer unlock()
 		// Preserve identities supplied for existing devices; replacing one requires an explicit decision.
 		old, err := config.Load(path)
 		if err != nil {
@@ -136,9 +138,36 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 		for _, d := range old.Devices {
 			ids[d.ID] = d.CCUAddress
 		}
+		// A device that carries a CCU address but is no longer in the saved
+		// file was deleted meanwhile (e.g. in the CCU). A page loaded before
+		// that must not bring it back.
+		for _, d := range cfg.Devices {
+			if _, ok := ids[d.ID]; !ok && d.CCUAddress != "" {
+				return fmt.Errorf("device %s was deleted meanwhile; reload the page", d.ID)
+			}
+		}
+		assigned, _, err := ccurpc.AllocateClientSerials(&cfg)
+		if err != nil {
+			return err
+		}
 		for _, d := range assigned.Devices {
 			if before, ok := ids[d.ID]; ok && before != "" && d.CCUAddress != before {
 				return fmt.Errorf("device %s: changing serial is prohibited", d.ID)
+			}
+		}
+		// Devices removed by this save: their CCU objects are deleted by the
+		// daemon after its next start. Recorded before the configuration is
+		// written; an address that is still configured is ignored there.
+		keep := config.DeviceAddresses(assigned)
+		var removed []string
+		for a := range config.DeviceAddresses(old) {
+			if !keep[a] {
+				removed = append(removed, a)
+			}
+		}
+		if len(removed) > 0 {
+			if err := config.AddPending(path, removed...); err != nil {
+				return fmt.Errorf("record deleted devices: %w", err)
 			}
 		}
 		// CCU channel numbers come from the saved file, never from the page

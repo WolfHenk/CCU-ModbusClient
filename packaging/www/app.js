@@ -3,7 +3,7 @@
 // Datei:        packaging/www/app.js
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.10
+// Version:      0.3.11
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -319,14 +319,14 @@ $('applyRegister').onclick=function(){
 };
 $('deleteRegister').onclick=function(){if(editRegister>=0&&confirm('Dieses Register wirklich löschen?')){$('deviceDialog')._working.registers.splice(editRegister,1);$('registerDialog').close();renderRegisters();}};
 $('applyDevice').onclick=function(){var d=workingDevice();var e=validDevice(d);if(e){notice(e,true);return;}if(editDevice<0)cfg.devices.push(d);else cfg.devices[editDevice]=d;$('deviceDialog').close();setDirty(true);render();};
-$('deleteDevice').onclick=function(){if(editDevice>=0&&confirm('Gerät und alle zugehörigen Register wirklich löschen?')){cfg.devices.splice(editDevice,1);$('deviceDialog').close();setDirty(true);render();}};
+$('deleteDevice').onclick=function(){if(editDevice>=0&&confirm('Gerät und alle zugehörigen Register wirklich löschen? Nach Speichern und Neustart des Dienstes wird es auch aus der CCU entfernt.')){cfg.devices.splice(editDevice,1);$('deviceDialog').close();setDirty(true);render();}};
 $('testConnection').onclick=function(){var out=$('connectionResult'),d=workingDevice();if(!d.name||!d.host){out.textContent='Name und Host fehlen.';return;}out.className='';out.textContent='Prüfe…';api('test_connection','POST',d).then(function(x){out.className='ok';out.textContent='✓ TCP-Verbindung erfolgreich';}).catch(function(e){out.className='bad';out.textContent='✗ '+e.message;});};
 $('testRegister').onclick=function(){var out=$('registerResult'),d=workingDevice(),r=workingRegister();var e=validRegister(r);if(e){out.textContent=e;return;}if(!d.name||!d.host){out.textContent='Gerätename und Host fehlen.';return;}out.className='';out.textContent='Lese…';api('test_register','POST',{device:d,register:r}).then(function(x){out.className='ok';out.textContent='✓ Rohwert: '+x.raw+' · Wert: '+x.value+(x.unit?' '+x.unit:'');}).catch(function(e){out.className='bad';out.textContent='✗ '+e.message;});};
 $('saveAll').onclick=function(){
   if(!dirty)return;
   this.disabled=true;var btn=this;
   api('save','POST',cfg).then(function(){
-    return api('config').then(function(fresh){if(!fresh||!Array.isArray(fresh.devices))throw new Error('Gespeichert, aber nicht neu ladbar');cfg=fresh;cfg.devices.forEach(function(d){if(!Array.isArray(d.registers))d.registers=[];});setDirty(false);expanded={};render();notice('Konfiguration gespeichert. Der Client-Dienst muss neu gestartet werden.');});
+    return api('config').then(function(fresh){if(!fresh||!Array.isArray(fresh.devices))throw new Error('Gespeichert, aber nicht neu ladbar');cfg=fresh;cfg.devices.forEach(function(d){if(!Array.isArray(d.registers))d.registers=[];});setDirty(false);expanded={};render();notice('Konfiguration gespeichert. Der Client-Dienst muss neu gestartet werden; gelöschte Geräte werden dabei auch aus der CCU entfernt.');});
   }).catch(function(e){notice('Speichern fehlgeschlagen: '+e.message,true);})
   .finally(function(){btn.disabled=false;});
 };

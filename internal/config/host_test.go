@@ -17,7 +17,6 @@
 // Vollständiger Lizenztext: LICENSE
 // -----------------------------------------------------------------------------
 
-
 package config
 
 import "testing"

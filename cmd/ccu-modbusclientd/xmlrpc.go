@@ -3,7 +3,7 @@
 // Datei:        cmd/ccu-modbusclientd/xmlrpc.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.9
+// Version:      0.3.11
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -22,6 +22,7 @@ package main
 import (
 	"context"
 	"github.com/WolfHenk/CCU-ModbusClient/internal/ccurpc"
+	"github.com/WolfHenk/CCU-ModbusClient/internal/config"
 	"github.com/WolfHenk/CCU-ModbusClient/internal/engine"
 	"log"
 	"net"
@@ -31,7 +32,7 @@ import (
 	"time"
 )
 
-func serveXMLRPC(ctx context.Context, path, addr string) error {
+func serveXMLRPC(ctx context.Context, path, addr, restartCmd string) error {
 	cfg, err := loadClientConfig(path, false)
 	if err != nil {
 		return err
@@ -80,6 +81,11 @@ func serveXMLRPC(ctx context.Context, path, addr string) error {
 		}
 		deliveryMu.Unlock()
 	}()
+	deletions := &deleteService{configPath: path, restartCmd: restartCmd, restartIn: time.Second, rega: ccurpc.Client{URL: "http://127.0.0.1:1999/"}}
+	if err := deletions.register(handler); err != nil {
+		return err
+	}
+	configured := config.DeviceAddresses(cfg)
 	registration := ccurpc.NewInterfaceRegistration()
 	registration.OnInit = func(receiver, id string) error {
 		if _, err := strconv.ParseUint(id, 10, 32); err != nil {
@@ -94,6 +100,9 @@ func serveXMLRPC(ctx context.Context, path, addr string) error {
 		if err := ccurpc.AnnounceDevices(ctx, ccurpc.Client{URL: "http://127.0.0.1:1999/"}, id, catalog); err != nil {
 			return err
 		}
+		// Explicitly deleted devices: remove their CCU objects (after init
+		// has returned; ReGa calls back into this daemon while deleting).
+		go deletions.processPending(ctx, id, configured)
 		deliveryMu.Lock()
 		if deliveryCancel != nil {
 			deliveryCancel()

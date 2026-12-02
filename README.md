@@ -114,6 +114,20 @@ Rechte Dritter: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) und [third_party/lice
 
 ---
 
+## Änderungen in 0.3.11
+
+- **Löschen in beide Richtungen.** Ein in der Add-on-Oberfläche gelöschtes Gerät wurde bisher nur aus der Konfiguration entfernt; in der CCU blieb es samt Kanälen stehen. Jetzt wird es nach dem Speichern beim nächsten Start des Dienstes auch aus der CCU entfernt.
+- Umgekehrt löscht *Gerät löschen* in der CCU-WebUI (oder in DevConfig) ein CCU-ModbusClient-Gerät jetzt auch aus der Konfiguration des Add-ons; die Abfrage endet, und das Gerät wird beim nächsten Start nicht wieder angelegt. Der Dienst startet dazu einmal kurz neu. Die Optionen der CCU (Werkszustand, erzwingen, verzögert) spielen für Modbus-Geräte keine Rolle.
+- Gelöscht wird nur auf ausdrücklichen Wunsch, nie wegen eines nicht erreichbaren Geräts oder eines Kommunikationsfehlers. Andere Geräte, ihre Adressen und Kanalnummern bleiben unverändert. Schlägt das Entfernen in der CCU fehl, wird es beim nächsten Start wiederholt (Liste `pending-ccu-delete.json` im Konfigurationsverzeichnis).
+- Wurde ein Gerät in der CCU gelöscht, während die Add-on-Oberfläche noch offen war, lehnt das Speichern diesen veralteten Stand ab; Seite neu laden.
+
+### Servicemeldungen
+
+Jedes Gerät meldet auf Kanal 0 neben UNREACH zwei eigene Servicemeldungen. Die WebUI kennt für sie keinen Text und zeigt „unbekannte Meldung (MAINTENANCE|…)“:
+
+- `MODBUS_EXCEPTION`: Das Gerät hat eine Anfrage mit einer Modbus-Exception beantwortet.
+- `MODBUS_ERROR`: 0 ohne Fehler, sonst oberes Byte = Funktionscode + 0x80, unteres Byte = Exception-Code. Beispiel: 33794 = 0x8402 → Funktion 04 (Input Register lesen), Code 02 *Illegal Data Address* (Register existiert im Gerät nicht).
+
 ## Änderungen in 0.3.10
 
 - **Hostname statt IP-Adresse.** Ein Gerät kann jetzt auch mit Hostnamen (z. B. `wechselrichter.fritz.box`) angelegt werden; bisher scheiterte das Speichern. Der Name wird bei jedem Verbindungsaufbau neu aufgelöst. Die CCU-Geräteadresse wird aus dem Namen selbst gebildet, nicht aus der aufgelösten IP-Adresse; sie bleibt also gleich, wenn sich die IP-Adresse hinter dem Namen ändert. Erlaubt sind IPv4-Adressen und Hostnamen nach RFC 1123 (Buchstaben, Ziffern, Bindestrich). Bestehende Geräte mit IP-Adresse behalten ihre Adresse, Kanäle und Verknüpfungen unverändert.

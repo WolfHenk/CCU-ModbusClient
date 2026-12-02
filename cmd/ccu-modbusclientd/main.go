@@ -3,7 +3,7 @@
 // Datei:        cmd/ccu-modbusclientd/main.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.9
+// Version:      0.3.11
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -107,7 +107,7 @@ func runWithEvents(ctx context.Context, path, ccuURL, eventURL string, check boo
 	return runtime.ServeRegistered(ctx)
 }
 
-var version = "0.3.10"
+var version = "0.3.11"
 
 func main() {
 	showVersion := flag.Bool("version", false, "print program version and exit")
@@ -118,6 +118,7 @@ func main() {
 	xmlListen := flag.String("xmlrpc-listen", "", "serve independent OpenCCU XML-RPC on this address")
 	first := flag.Int("port-first", 31999, "first callback port")
 	last := flag.Int("port-last", 32030, "last callback port")
+	restartCmd := flag.String("restart-cmd", defaultRestartCmd(), "service script restarted after the CCU deletes a device (empty: no restart)")
 	purge := flag.Bool("purge-ccu", false, "remove all CCU-ModbusClient devices and the interface object from ReGa and exit (used by uninstall)")
 	flag.Parse()
 	if *showVersion {
@@ -145,7 +146,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if *xmlListen != "" && !*check {
-		if err := serveXMLRPC(ctx, *configPath, *xmlListen); err != nil {
+		if err := serveXMLRPC(ctx, *configPath, *xmlListen, *restartCmd); err != nil {
 			log.Print(err)
 			os.Exit(1)
 		}

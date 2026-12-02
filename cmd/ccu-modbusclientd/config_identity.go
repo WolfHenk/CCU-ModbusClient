@@ -3,7 +3,7 @@
 // Datei:        cmd/ccu-modbusclientd/config_identity.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.11
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -80,6 +80,11 @@ func loadClientConfig(path string, checkOnly bool) (*config.Config, error) {
 		return nil, err
 	}
 	if changed && !checkOnly {
+		unlock, err := config.LockConfig(path)
+		if err != nil {
+			return nil, err
+		}
+		defer unlock()
 		if err := config.WriteAtomic(path, assigned); err != nil {
 			return nil, fmt.Errorf("persist MBC serials before registration: %w", err)
 		}

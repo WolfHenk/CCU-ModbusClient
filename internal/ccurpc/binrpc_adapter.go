@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/binrpc_adapter.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.0
+// Version:      0.3.10
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -37,8 +37,9 @@ func RegisterBinRPCReadMethods(s *ccubinrpc.TCPServer, c DeviceCatalog) error {
 		call func([]ccubinrpc.Parameter) (Value, error)
 	}{
 		{"listDevices", func(args []ccubinrpc.Parameter) (Value, error) {
-			if len(args) != 0 {
-				return Value{}, errors.New("listDevices expects no args")
+			// Same rule as XML-RPC: none or one BOOL (DevConfig compatibility).
+			if len(args) > 1 || len(args) == 1 && args[0].Type != ccubinrpc.TypeBoolean {
+				return Value{}, errors.New("listDevices expects no args or one bool")
 			}
 			items, e := c.ListDevices()
 			return Array(items...), e

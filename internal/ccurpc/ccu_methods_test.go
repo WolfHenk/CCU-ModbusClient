@@ -51,6 +51,18 @@ func TestCCUReadMethodDispatch(t *testing.T) {
 	if err != nil || len(devices.Array) != 1 || devices.Array[0].Members["ADDRESS"].Text != "MB001:0" {
 		t.Fatalf("devices %+v %v", devices, err)
 	}
+	// DevConfig (OpenCCU /www/tools/devconfig.cgi) sends listDevices(false).
+	for _, b := range []bool{false, true} {
+		withBool, err := c.Call(context.Background(), "listDevices", Boolean(b))
+		if err != nil || len(withBool.Array) != 1 || withBool.Array[0].Members["ADDRESS"].Text != "MB001:0" {
+			t.Fatalf("listDevices(%v) %+v %v", b, withBool, err)
+		}
+	}
+	for _, bad := range [][]Value{{String("x")}, {Integer(0)}, {Boolean(false), Boolean(false)}} {
+		if _, err := c.Call(context.Background(), "listDevices", bad...); err == nil {
+			t.Fatalf("listDevices accepted %+v", bad)
+		}
+	}
 	desc, err := c.Call(context.Background(), "getDeviceDescription", String("MB001:0"))
 	if err != nil || desc.Members["ADDRESS"].Text != "MB001:0" {
 		t.Fatalf("description %+v %v", desc, err)

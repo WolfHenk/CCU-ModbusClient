@@ -56,6 +56,13 @@ func TestClientCatalogOverBinRPC(t *testing.T) {
 	if e != nil || list.Type != ccubinrpc.TypeArray || len(list.Items) != 2 {
 		t.Fatalf("list=%+v err=%v", list, e)
 	}
+	list, e = client.Call(context.Background(), "listDevices", ccubinrpc.Parameter{Type: ccubinrpc.TypeBoolean, Flag: false})
+	if e != nil || list.Type != ccubinrpc.TypeArray || len(list.Items) != 2 {
+		t.Fatalf("listDevices(false) list=%+v err=%v", list, e)
+	}
+	if _, e := client.Call(context.Background(), "listDevices", ccubinrpc.Parameter{Type: ccubinrpc.TypeString, Text: "x"}); e == nil {
+		t.Fatal("listDevices accepted string argument")
+	}
 	cancel()
 	select {
 	case e := <-done:

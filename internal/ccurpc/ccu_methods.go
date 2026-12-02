@@ -3,7 +3,7 @@
 // Datei:        internal/ccurpc/ccu_methods.go
 // Ersteller:    Wolfram Henkel
 // Datum:        05. Nov. 2026
-// Version:      0.3.8
+// Version:      0.3.10
 //
 // Copyright (c) 2026 Wolfram Henkel.
 //
@@ -63,9 +63,13 @@ func RegisterCCUReadMethods(h *Handler, catalog DeviceCatalog) error {
 			}
 			return Array(methods...), nil
 		}},
+		// OpenCCU's /www/tools/devconfig.cgi (DevConfig) calls
+		// listDevices(bool false) and reports a fault as "not running".
+		// One BOOL argument is accepted and does not change the result
+		// (always devices and channels); other arguments stay rejected.
 		{"listDevices", func(args []Value) (Value, error) {
-			if len(args) != 0 {
-				return Value{}, fmt.Errorf("listDevices expects no arguments")
+			if len(args) > 1 || len(args) == 1 && args[0].Kind != "boolean" {
+				return Value{}, fmt.Errorf("listDevices expects no arguments or one boolean")
 			}
 			items, e := catalog.ListDevices()
 			if e != nil {

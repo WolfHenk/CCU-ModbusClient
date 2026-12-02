@@ -1,8 +1,8 @@
 # CCU-ModbusClient
 
-**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.9
+**Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.10
 
-**⬇️ [Installationspaket 0.3.9 direkt herunterladen (26,9 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.9/releases/CCU-ModbusClient-0.3.9-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
+**⬇️ [Installationspaket 0.3.10 direkt herunterladen (26,9 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.10/releases/CCU-ModbusClient-0.3.10-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
 
 Eigenständiges Add-on, das Modbus-TCP-Geräte (z. B. SPS, I/O-Module, Zähler) in eine
 HomeMatic-Zentrale einbindet. Die eingestellte Software *CCU-Modbus* sowie deren Geräte, Daten
@@ -10,7 +10,7 @@ und Kennungen werden nicht übernommen.
 
 | | |
 |---|---|
-| Version | 0.3.9 |
+| Version | 0.3.10 |
 | Plattformen | Linux AMD64, ARM64, ARMv7 |
 | Lizenz | [CCU-ModbusClient-Lizenz 1.1](LICENSE) – kostenlos, auch gewerblich |
 | Sprache | Go 1.25.14, statisch gebaut |
@@ -283,7 +283,7 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 - `make build` erzeugt Daemon und Konfigurationswerkzeug für AMD64, ARM64 und ARMv7
   (`CGO_ENABLED=0`, `-trimpath`).
 - `make package` prüft die Quellen und erstellt beide Archive.
-- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.9`.
+- Kontrolle: `ccu-modbusclientd -version` und `ccu-modbusclient-config -version` melden `0.3.10`.
 
 ---
 
@@ -291,8 +291,8 @@ make GO=/pfad/zur/go1.25.14/bin/go package   # Installations- und Quellarchiv
 
 | Archiv | Inhalt |
 |---|---|
-| `CCU-ModbusClient-0.3.9-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
-| `CCU-ModbusClient-0.3.9-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
+| `CCU-ModbusClient-0.3.10-INSTALL.tar.gz` | Binaries, WebUI, Skripte, Konfigurationsvorlage, README, Lizenzen, kompletter Quellcode unter `source/` |
+| `CCU-ModbusClient-0.3.10-SOURCE.tar.gz` | Quellcode mit Bauanleitung und Lizenztexten |
 
 Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
@@ -300,10 +300,10 @@ Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
 ## Installation und Direktdownload
 
-**[CCU-ModbusClient 0.3.9 – Installationspaket direkt herunterladen (25,6 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.9/releases/CCU-ModbusClient-0.3.9-INSTALL.tar.gz)**
+**[CCU-ModbusClient 0.3.10 – Installationspaket direkt herunterladen (25,6 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.10/releases/CCU-ModbusClient-0.3.10-INSTALL.tar.gz)**
 
-Diese Datei heißt **`CCU-ModbusClient-0.3.9-INSTALL.tar.gz`** und ist **26.863.058 Byte** groß.
-Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.9-SOURCE.tar.gz`** (183.268 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
+Diese Datei heißt **`CCU-ModbusClient-0.3.10-INSTALL.tar.gz`** und ist **26.863.058 Byte** groß.
+Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.10-SOURCE.tar.gz`** (183.268 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
 
 SHA-256 des richtigen Installationsarchivs:
 

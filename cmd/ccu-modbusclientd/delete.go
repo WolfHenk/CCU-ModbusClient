@@ -61,6 +61,7 @@ type deleteService struct {
 	// lead to a single restart). restartFn nil: no restart (tests).
 	restartFn    func() error
 	restartDelay time.Duration
+	restartCheck time.Duration
 	restartMu    sync.Mutex
 	restartTimer *time.Timer
 	restarting   bool
@@ -78,6 +79,7 @@ func newDeleteService(configPath, restartCmd string, announced map[string]bool) 
 		rega:         ccurpc.Client{URL: "http://127.0.0.1:1999/"},
 		announced:    announced,
 		restartDelay: 2 * time.Second,
+		restartCheck: time.Minute,
 		backoff:      []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute},
 	}
 	if restartCmd != "" {
@@ -181,12 +183,20 @@ func (s *deleteService) scheduleRestart() {
 		}
 		s.restarting = true
 		s.restartMu.Unlock()
-		if err := s.restartFn(); err != nil {
+		err := s.restartFn()
+		if err != nil {
 			log.Printf("restart after deleteDevice failed: %v", err)
-			s.restartMu.Lock()
-			s.restarting = false // the next deleteDevice tries again
-			s.restartMu.Unlock()
+		} else {
+			// restartFn only knows that the script started. If this
+			// process is still alive after restartCheck, the restart did
+			// not happen: log it and let the next deleteDevice try again.
+			// The saved deletions are safe in any case (next start).
+			time.Sleep(s.restartCheck)
+			log.Printf("restart after deleteDevice did not stop this process; changes apply at the next start")
 		}
+		s.restartMu.Lock()
+		s.restarting = false
+		s.restartMu.Unlock()
 	})
 }
 
@@ -232,6 +242,12 @@ func (s *deleteService) runPending(ctx context.Context, interfaceID string) {
 // Each address is checked against the saved configuration under the lock
 // right before the ReGa call; the call itself runs without the lock (ReGa
 // calls back into this daemon while deleting).
+//
+//   - in the saved configuration: configured (again); the entry is dropped
+//     under the same lock, the CCU object stays.
+//   - only in the running catalog: deleted from the file, but this process
+//     still serves it; the entry stays until the next start.
+//   - in neither: ReGa deleteDevices.
 func (s *deleteService) processPending(ctx context.Context, interfaceID string) int {
 	pending, err := config.LoadPending(s.configPath)
 	if err != nil {
@@ -243,20 +259,18 @@ func (s *deleteService) processPending(ctx context.Context, interfaceID string) 
 		if ctx.Err() != nil {
 			return left + 1
 		}
-		keep, err := s.stillConfigured(a)
+		state, err := s.classify(a)
 		if err != nil {
 			log.Printf("pending CCU deletion %s: %v", a, err)
 			left++
 			continue
 		}
-		if keep {
-			// Configured again (or never removed): the CCU object stays and
-			// the next start announces the device under the same address.
+		switch state {
+		case pendingConfigured:
 			log.Printf("pending CCU deletion %s dropped: device is configured", a)
-			if err := s.dropPending(a); err != nil {
-				log.Printf("pending CCU deletions: %v", err)
-				left++
-			}
+			continue
+		case pendingRunning:
+			// Not counted as left: no retry loop; the next start handles it.
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -276,21 +290,31 @@ func (s *deleteService) processPending(ctx context.Context, interfaceID string) 
 	return left
 }
 
-// stillConfigured: running catalog or saved configuration holds the address.
-func (s *deleteService) stillConfigured(a string) (bool, error) {
-	if s.announced[a] {
-		return true, nil
-	}
+type pendingState int
+
+const (
+	pendingDelete     pendingState = iota // in neither: delete in ReGa
+	pendingConfigured                     // saved configuration has it: entry dropped
+	pendingRunning                        // only the running catalog: wait for restart
+)
+
+func (s *deleteService) classify(a string) (pendingState, error) {
 	unlock, err := config.LockConfig(s.configPath)
 	if err != nil {
-		return false, err
+		return pendingDelete, err
 	}
 	defer unlock()
 	cfg, err := config.Load(s.configPath)
 	if err != nil {
-		return false, err
+		return pendingDelete, err
 	}
-	return config.DeviceAddresses(cfg)[a], nil
+	if config.DeviceAddresses(cfg)[a] {
+		return pendingConfigured, config.RemovePending(s.configPath, a)
+	}
+	if s.announced[a] {
+		return pendingRunning, nil
+	}
+	return pendingDelete, nil
 }
 
 func (s *deleteService) dropPending(a string) error {

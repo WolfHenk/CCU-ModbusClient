@@ -155,6 +155,35 @@ func run(args []string, stdin io.Reader, stdout io.Writer) error {
 				return fmt.Errorf("device %s: changing serial is prohibited", d.ID)
 			}
 		}
+		// The CCU identity belongs to one device ID. A new device must not
+		// take over the address of a device deleted in the same save, nor
+		// one whose CCU object is still to be removed: the CCU would keep
+		// the old object (programs, links) for a different device.
+		oldByAddr := map[string]string{}
+		for _, d := range old.Devices {
+			if d.CCUAddress != "" {
+				oldByAddr[d.CCUAddress] = d.ID
+			}
+		}
+		pending, err := config.LoadPending(path)
+		if err != nil {
+			return err
+		}
+		isPending := map[string]bool{}
+		for _, a := range pending {
+			isPending[a] = true
+		}
+		for _, d := range assigned.Devices {
+			if d.CCUAddress == "" {
+				continue
+			}
+			if prev, ok := oldByAddr[d.CCUAddress]; ok && prev != d.ID {
+				return fmt.Errorf("address %s reassigned in one save: device %s replaces deleted %s", d.CCUAddress, d.ID, prev)
+			}
+			if _, ok := oldByAddr[d.CCUAddress]; !ok && isPending[d.CCUAddress] {
+				return fmt.Errorf("address %s awaits CCU removal: pending CCU removal", d.CCUAddress)
+			}
+		}
 		// Devices removed by this save: their CCU objects are deleted by the
 		// daemon after its next start. Recorded before the configuration is
 		// written; an address that is still configured is ignored there.

@@ -83,3 +83,44 @@ func TestWriteRejectsDeviceDeletedMeanwhile(t *testing.T) {
 		t.Fatal("configuration changed")
 	}
 }
+
+func TestWriteRejectsAddressReassignment(t *testing.T) {
+	t.Setenv("CCU_MODBUSCLIENT_CONFIG_TEST", "1")
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"schema":2,"devices":[]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"write", path}, strings.NewReader(twoDevices), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(path)
+	// One save: B deleted, new device C with B's endpoint (would get B's address).
+	swap := `{"schema":2,"devices":[` +
+		`{"id":"a","name":"A","enabled":true,"host":"192.168.3.207","port":502,"unit_id":1,"ccu_address":"MBC03CF01F601","timeout_ms":1500,"registers":[]},` +
+		`{"id":"c","name":"C","enabled":true,"host":"192.168.3.208","port":502,"unit_id":1,"timeout_ms":1500,"registers":[]}]}`
+	if err := run([]string{"write", path}, strings.NewReader(swap), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "reassigned in one save") {
+		t.Fatalf("reassignment accepted: %v", err)
+	}
+	after, _ := os.ReadFile(path)
+	if string(before) != string(after) {
+		t.Fatal("configuration changed")
+	}
+	if p, _ := config.LoadPending(path); len(p) != 0 {
+		t.Fatalf("pending written by rejected save: %v", p)
+	}
+	// Delete B properly, then try to re-add the endpoint while its removal is pending.
+	keepA := `{"schema":2,"devices":[{"id":"a","name":"A","enabled":true,"host":"192.168.3.207","port":502,"unit_id":1,"ccu_address":"MBC03CF01F601","timeout_ms":1500,"registers":[]}]}`
+	if err := run([]string{"write", path}, strings.NewReader(keepA), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"write", path}, strings.NewReader(swap), &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pending CCU removal") {
+		t.Fatalf("pending address reassigned: %v", err)
+	}
+	// After the CCU removal is done, the endpoint can be added again.
+	if err := config.RemovePending(path, "MBC03D001F601"); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"write", path}, strings.NewReader(swap), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+}

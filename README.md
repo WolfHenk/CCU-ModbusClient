@@ -120,6 +120,7 @@ Rechte Dritter: [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) und [third_party/lice
 - Umgekehrt löscht *Gerät löschen* in der CCU-WebUI (oder in DevConfig) ein CCU-ModbusClient-Gerät jetzt auch aus der Konfiguration des Add-ons; die Abfrage endet, und das Gerät wird beim nächsten Start nicht wieder angelegt. Der Dienst startet dazu einmal kurz neu. Die Optionen der CCU (Werkszustand, erzwingen, verzögert) spielen für Modbus-Geräte keine Rolle.
 - Gelöscht wird nur auf ausdrücklichen Wunsch, nie wegen eines nicht erreichbaren Geräts oder eines Kommunikationsfehlers. Andere Geräte, ihre Adressen und Kanalnummern bleiben unverändert. Schlägt das Entfernen in der CCU fehl, wird es beim nächsten Start wiederholt (Liste `pending-ccu-delete.json` im Konfigurationsverzeichnis).
 - Wurde ein Gerät in der CCU gelöscht, während die Add-on-Oberfläche noch offen war, lehnt das Speichern diesen veralteten Stand ab; Seite neu laden.
+- Eine CCU-Geräteadresse gehört zu genau einem Gerät. Wird ein Gerät gelöscht und im selben Speichervorgang ein neues mit gleicher IP-Adresse/Hostname, Port und Unit-ID angelegt, lehnt das Speichern das ab: erst das Löschen speichern und den Dienst neu starten, dann neu anlegen. Solange die Adresse noch aus der CCU entfernt wird, gilt dasselbe.
 
 ### Servicemeldungen
 

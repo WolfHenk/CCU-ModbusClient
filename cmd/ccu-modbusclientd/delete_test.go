@@ -281,26 +281,118 @@ func TestSingleRestartForSeveralDeletes(t *testing.T) {
 	}
 }
 
-// Concurrent deletions and saves never lose a change.
-func TestConcurrentDeletesKeepConsistency(t *testing.T) {
+// Concurrent deletions and saves (lock, load, change, write as the config
+// tool does) never lose a change.
+func TestConcurrentDeletesAndSavesKeepConsistency(t *testing.T) {
 	s, path := deleteTestService(t)
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {
-		wg.Add(1)
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			if _, err := s.deleteFromConfig("MBC03D001F601"); err != nil {
+				t.Error(err)
+			}
+		}()
 		go func(i int) {
 			defer wg.Done()
-			a := []string{"MBC03D001F601", "MBC03CF01F601"}[i%2]
-			if _, err := s.deleteFromConfig(a); err != nil {
+			unlock, err := config.LockConfig(path)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer unlock()
+			c, err := config.Load(path)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			for j := range c.Devices {
+				if c.Devices[j].ID == "a" {
+					c.Devices[j].Name = "A saved"
+				}
+			}
+			if err := config.WriteAtomic(path, c); err != nil {
 				t.Error(err)
 			}
 		}(i)
 	}
 	wg.Wait()
 	c, err := config.Load(path)
-	if err != nil || len(c.Devices) != 0 {
+	if err != nil || len(c.Devices) != 1 || c.Devices[0].ID != "a" || c.Devices[0].Name != "A saved" || c.Devices[0].CCUAddress != "MBC03CF01F601" {
 		t.Fatalf("config %+v err %v", c, err)
 	}
-	if p, _ := config.LoadPending(path); len(p) != 2 {
+	if p, _ := config.LoadPending(path); len(p) != 1 || p[0] != "MBC03D001F601" {
 		t.Fatalf("pending %v", p)
+	}
+}
+
+// Deleted from the file but still served by this process: the entry stays
+// until the next start, which then removes the CCU object.
+func TestPendingKeptWhileStillRunning(t *testing.T) {
+	s, path := deleteTestService(t)
+	s.announced = map[string]bool{"MBC03CF01F601": true, "MBC03D001F601": true}
+	if _, err := s.deleteFromConfig("MBC03D001F601"); err != nil {
+		t.Fatal(err)
+	}
+	rega := &fakeReGa{}
+	srv := rega.server(t)
+	defer srv.Close()
+	s.rega = ccurpc.Client{URL: srv.URL}
+	if left := s.processPending(context.Background(), "1148"); left != 0 {
+		t.Fatalf("left %d (must not retry in a loop)", left)
+	}
+	if c := rega.called(); len(c) != 0 {
+		t.Fatalf("running device deleted in the CCU: %v", c)
+	}
+	if p, _ := config.LoadPending(path); len(p) != 1 || p[0] != "MBC03D001F601" {
+		t.Fatalf("pending lost: %v", p)
+	}
+	// next process: catalog built from the saved file
+	next := newDeleteService(path, "", map[string]bool{"MBC03CF01F601": true})
+	next.rega = s.rega
+	if left := next.processPending(context.Background(), "1148"); left != 0 {
+		t.Fatalf("left %d", left)
+	}
+	if c := rega.called(); len(c) != 1 || c[0] != "MBC03D001F601" {
+		t.Fatalf("calls %v", c)
+	}
+	if p, _ := config.LoadPending(path); len(p) != 0 {
+		t.Fatalf("pending %v", p)
+	}
+}
+
+// A save during a blocked ReGa call is not held up by the deletion.
+func TestSaveNotBlockedDuringReGaCall(t *testing.T) {
+	s, path := deleteTestService(t)
+	addPending(t, path, "MBC766A01F601")
+	release := make(chan struct{})
+	entered := make(chan struct{})
+	rega := &fakeReGa{onCall: func(string) { close(entered); <-release }}
+	srv := rega.server(t)
+	defer srv.Close()
+	s.rega = ccurpc.Client{URL: srv.URL}
+	done := make(chan int)
+	go func() { done <- s.processPending(context.Background(), "1148") }()
+	<-entered
+	saved := make(chan error)
+	go func() {
+		unlock, err := config.LockConfig(path)
+		if err == nil {
+			unlock()
+		}
+		saved <- err
+	}()
+	select {
+	case err := <-saved:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("configuration lock held during ReGa call")
+	}
+	close(release)
+	if left := <-done; left != 0 {
+		t.Fatalf("left %d", left)
 	}
 }

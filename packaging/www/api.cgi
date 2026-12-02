@@ -72,7 +72,11 @@ if {[catch {
  catch {close $f}
  catch {file delete -- $tmp}
  puts "Status: 400 Bad Request\r\n\r"
- if {[string match "*was deleted meanwhile*" $err]} {
+ if {[string match "*reassigned in one save*" $err]} {
+  puts {{"ok":false,"error":"Ein neues Ger\u00e4t w\u00fcrde die Adresse eines eben gel\u00f6schten Ger\u00e4ts \u00fcbernehmen. Bitte zuerst das L\u00f6schen speichern und den Dienst neu starten, dann das Ger\u00e4t neu anlegen."}}
+ } elseif {[string match "*pending CCU removal*" $err]} {
+  puts {{"ok":false,"error":"Diese Ger\u00e4teadresse wird noch aus der CCU entfernt. Bitte den Dienst neu starten und danach erneut speichern."}}
+ } elseif {[string match "*was deleted meanwhile*" $err]} {
   # Fixed text only; no tool output reaches the page.
   puts {{"ok":false,"error":"Ein Ger\u00e4t wurde inzwischen in der CCU gel\u00f6scht. Bitte die Seite neu laden; ungespeicherte \u00c4nderungen gehen dabei verloren."}}
  } else {

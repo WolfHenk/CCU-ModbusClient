@@ -2,7 +2,7 @@
 
 **Modbus-TCP-Client für CCU/OpenCCU** · Version 0.3.11
 
-**⬇️ [Installationspaket 0.3.11 direkt herunterladen (26,9 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.11/releases/CCU-ModbusClient-0.3.11-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
+**⬇️ [Installationspaket 0.3.11 direkt herunterladen (27,2 MB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.11/releases/CCU-ModbusClient-0.3.11-INSTALL.tar.gz)** · [Installationsanleitung](#installation-und-direktdownload)
 
 Eigenständiges Add-on, das Modbus-TCP-Geräte (z. B. SPS, I/O-Module, Zähler) in eine
 HomeMatic-Zentrale einbindet. Die eingestellte Software *CCU-Modbus* sowie deren Geräte, Daten
@@ -315,15 +315,15 @@ Fertige Archive liegen unter `releases/`, selbst gebaute unter `build/`.
 
 ## Installation und Direktdownload
 
-**[CCU-ModbusClient 0.3.11 – Installationspaket direkt herunterladen (25,6 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.11/releases/CCU-ModbusClient-0.3.11-INSTALL.tar.gz)**
+**[CCU-ModbusClient 0.3.11 – Installationspaket direkt herunterladen (25,9 MiB)](https://raw.githubusercontent.com/WolfHenk/CCU-ModbusClient/v0.3.11/releases/CCU-ModbusClient-0.3.11-INSTALL.tar.gz)**
 
-Diese Datei heißt **`CCU-ModbusClient-0.3.11-INSTALL.tar.gz`** und ist **26.895.649 Byte** groß.
-Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.11-SOURCE.tar.gz`** (187.816 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
+Diese Datei heißt **`CCU-ModbusClient-0.3.11-INSTALL.tar.gz`** und ist **27.185.798 Byte** groß.
+Nur dieses Archiv bei *Einstellungen → Systemsteuerung → Zusatzsoftware* auf der CCU zur Installation auswählen. Das deutlich kleinere Archiv **`CCU-ModbusClient-0.3.11-SOURCE.tar.gz`** (197.285 Byte) enthält ausschließlich den Quellcode und ist **kein Installationspaket**.
 
 SHA-256 des richtigen Installationsarchivs:
 
 ```text
-7ce9382528c82c633aabcc218d1cef8eb20ae62cac3d72363f0d84a470268d30
+3d9f3a02ad8ff1ee316ce92d7d72213f13dd4638d069b231f29f09faa70cdb3f
 ```
 
 **Fehler 102 beim Installieren:** Die CCU konnte das übertragene Archiv nicht entpacken. Kontrollieren, ob wirklich das vollständige Installationspaket (und keine HTML-Seite, das kleine Quellcodearchiv oder ein abgebrochener Download) vorliegt. Als weitere Ursache kommt unzureichender freier Speicherplatz auf der CCU infrage. Nicht wiederholt dieselbe fehlerhafte Datei hochladen.
